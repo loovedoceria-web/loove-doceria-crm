@@ -6,7 +6,7 @@
 // grava tabelas diretamente e o preço sempre vem do cadastro de produtos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy } from "lucide-react";
+import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy, QrCode, NotebookPen } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
 import { buildPixPayload, copyText } from "./pix";
@@ -82,6 +82,52 @@ async function rpc(name, args) {
   return data;
 }
 
+// Caixa de pagamento Pix (copia e cola + QR) com o valor já preenchido
+function PixPagamento({ cfg, valor, onErro }) {
+  const code = useMemo(() => (cfg && valor > 0 ? buildPixPayload(cfg, valor) : ""), [cfg, valor]);
+  const [qr, setQr] = useState("");
+  const [copiado, setCopiado] = useState(false);
+
+  useEffect(() => {
+    setCopiado(false);
+    if (!code) {
+      setQr("");
+      return;
+    }
+    QRCode.toDataURL(code, { width: 440, margin: 1, color: { dark: "#3b2a2e", light: "#ffffff" } })
+      .then(setQr)
+      .catch(() => setQr(""));
+  }, [code]);
+
+  async function copiar() {
+    const ok = await copyText(code);
+    if (ok) {
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 4000);
+    } else {
+      onErro && onErro("Não deu para copiar automaticamente. Use o QR Code no app do banco.");
+    }
+  }
+
+  if (!code) return null;
+  return (
+    <div style={S.pixBox}>
+      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 2 }}>Pagar com Pix · {brl(valor)}</div>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12, lineHeight: 1.45 }}>
+        Toque em <b>Copiar código Pix</b> e cole no app do seu banco, em <b>Pix copia e cola</b>. O valor já vai preenchido.
+      </div>
+      <button style={{ ...S.primary, ...(copiado ? { background: "var(--ok)" } : {}) }} onClick={copiar}>
+        {copiado ? <><Check size={18} /> Código copiado!</> : <><Copy size={18} /> Copiar código Pix</>}
+      </button>
+      {qr && <img src={qr} alt="QR Code do Pix" style={{ ...S.pixQr, marginTop: 14 }} />}
+      <div style={S.pixCode}>{code}</div>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 10, lineHeight: 1.45 }}>
+        Pagamento para <b>{cfg.nome}</b>. Depois que a Loove confirmar, aparece como pago.
+      </div>
+    </div>
+  );
+}
+
 export default function Pedido() {
   const [cliente, setCliente] = useState(() => loadCliente());
   const [step, setStep] = useState(() => (loadCliente() ? "produtos" : "telefone"));
@@ -97,8 +143,6 @@ export default function Pedido() {
   const [resultado, setResultado] = useState(null);
   const [extrato, setExtrato] = useState(null);
   const [pixCfg, setPixCfg] = useState(null);
-  const [pixQr, setPixQr] = useState("");
-  const [pixCopiado, setPixCopiado] = useState(false);
 
   useEffect(() => {
     rpc("qr_produtos", {})
@@ -111,28 +155,7 @@ export default function Pedido() {
   }, []);
 
   const emAberto = extrato ? Number(extrato.em_aberto) || 0 : 0;
-  const pixCode = useMemo(() => (pixCfg && emAberto > 0 ? buildPixPayload(pixCfg, emAberto) : ""), [pixCfg, emAberto]);
-
-  useEffect(() => {
-    setPixCopiado(false);
-    if (!pixCode) {
-      setPixQr("");
-      return;
-    }
-    QRCode.toDataURL(pixCode, { width: 440, margin: 1, color: { dark: "#3b2a2e", light: "#ffffff" } })
-      .then(setPixQr)
-      .catch(() => setPixQr(""));
-  }, [pixCode]);
-
-  async function copiarPix() {
-    const ok = await copyText(pixCode);
-    if (ok) {
-      setPixCopiado(true);
-      setTimeout(() => setPixCopiado(false), 4000);
-    } else {
-      setErro("Não deu para copiar automaticamente. Use o QR Code acima no app do banco.");
-    }
-  }
+  const pixAgora = resultado && resultado.forma === "pix" ? Number(resultado.total) || 0 : 0;
 
   const itens = useMemo(
     () => produtos.filter((p) => cart[p.id] > 0).map((p) => ({ ...p, qty: cart[p.id] })),
@@ -225,7 +248,7 @@ export default function Pedido() {
     setLoading(false);
   }
 
-  async function registrar() {
+  async function registrar(forma) {
     setErro("");
     setLoading(true);
     try {
@@ -233,6 +256,7 @@ export default function Pedido() {
         p_customer_id: cliente.id,
         p_phone: cliente.phone,
         p_itens: itens.map((i) => ({ product_id: i.id, qty: i.qty })),
+        p_forma: forma,
       });
       if (!r.ok) {
         if (r.erro === "esgotado") {
@@ -245,7 +269,7 @@ export default function Pedido() {
         } else setErro(ERROS[r.erro] || "Não foi possível registrar.");
         if (r.erro === "cliente_nao_encontrado") sair();
       } else {
-        setResultado(r);
+        setResultado({ ...r, forma: r.forma || forma });
         setCart({});
         recarregarProdutos();
         setStep("sucesso");
@@ -415,8 +439,12 @@ export default function Pedido() {
         {step === "sucesso" && resultado && (
           <div style={{ ...S.card, textAlign: "center" }}>
             <div style={S.successIcon}><Check size={34} strokeWidth={3} /></div>
-            <h1 style={{ ...S.title, marginTop: 14 }}>Prontinho, {primeiroNome}!</h1>
-            <p style={S.text}>Sua compra foi registrada. Bom apetite! 🧁</p>
+            <h1 style={{ ...S.title, marginTop: 14 }}>{resultado.forma === "pix" ? `Falta só o Pix, ${primeiroNome}!` : `Prontinho, ${primeiroNome}!`}</h1>
+            <p style={S.text}>
+              {resultado.forma === "pix"
+                ? "Sua compra foi registrada. Agora é só pagar com o código abaixo."
+                : "Sua compra foi anotada na sua conta. Bom apetite! 🧁"}
+            </p>
             <div style={S.summary}>
               {resultado.itens.map((i, idx) => (
                 <div key={idx} style={S.summaryRow}>
@@ -429,8 +457,13 @@ export default function Pedido() {
                 <span style={{ fontWeight: 800, color: "var(--brand)" }}>{brl(resultado.total)}</span>
               </div>
             </div>
+            {resultado.forma === "pix" && pixCfg && (
+              <div style={{ textAlign: "left" }}>
+                <PixPagamento cfg={pixCfg} valor={pixAgora} onErro={setErro} />
+              </div>
+            )}
             <div style={{ fontSize: 14, color: "var(--ink-2)", marginBottom: 16 }}>
-              Em aberto na sua conta: <b>{brl(resultado.em_aberto)}</b>
+              Anotado na sua conta (em aberto): <b>{brl(resultado.em_aberto)}</b>
             </div>
             <button style={S.primary} onClick={() => setStep("produtos")}>Registrar outra coisa</button>
             <button style={S.secondary} onClick={abrirExtrato}>Ver meu extrato</button>
@@ -446,20 +479,10 @@ export default function Pedido() {
               <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", opacity: 0.85 }}>Em aberto</div>
               <div style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 700 }}>{brl(extrato.em_aberto)}</div>
             </div>
-            {pixCode && (
-              <div style={S.pixBox}>
-                <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 2 }}>Pagar com Pix</div>
-                <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12, lineHeight: 1.45 }}>
-                  Copie o código e cole no app do seu banco, em <b>Pix copia e cola</b>. O valor de {brl(emAberto)} já vai preenchido.
-                </div>
-                {pixQr && <img src={pixQr} alt="QR Code do Pix" style={S.pixQr} />}
-                <button style={{ ...S.primary, ...(pixCopiado ? { background: "var(--ok)" } : {}) }} onClick={copiarPix}>
-                  {pixCopiado ? <><Check size={18} /> Código copiado!</> : <><Copy size={18} /> Copiar código Pix</>}
-                </button>
-                <div style={S.pixCode}>{pixCode}</div>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 10, lineHeight: 1.45 }}>
-                  Pagamento para <b>{pixCfg.nome}</b>. Depois que a Loove confirmar, as compras aparecem como pagas aqui.
-                </div>
+            {pixCfg && emAberto > 0 && <PixPagamento cfg={pixCfg} valor={emAberto} onErro={setErro} />}
+            {Number(extrato.pix_aguardando) > 0 && (
+              <div style={S.pixWait}>
+                Pix de <b>{brl(extrato.pix_aguardando)}</b> aguardando a Loove confirmar. Se você ainda não pagou, pague pelo código que apareceu na hora da compra ou fale com a Loove.
               </div>
             )}
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--muted)", margin: "4px 0 8px" }}>O que está em aberto</div>
@@ -469,7 +492,7 @@ export default function Pedido() {
                 <div>
                   <div style={{ fontWeight: 600 }}>{r.qty > 1 ? `${r.qty}x ` : ""}{r.produto}</div>
                   <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    {r.date.split("-").reverse().join("/")} · {r.status === "Pago" ? "Pago" : "Pendente"}
+                    {r.date.split("-").reverse().join("/")} · {r.status === "Pago" ? "Pago" : r.pix ? "Pix aguardando confirmação" : "Anotado"}
                   </div>
                 </div>
                 <div style={{ fontWeight: 700, color: r.status === "Pago" ? "var(--ok)" : "var(--ink)" }}>{brl(r.total)}</div>
@@ -497,7 +520,7 @@ export default function Pedido() {
         <div style={S.sheetBackdrop} onClick={() => !loading && setConfirmOpen(false)}>
           <div style={S.sheet} onClick={(e) => e.stopPropagation()}>
             <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 4 }}>Confirmar compra</div>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Vai para a conta de <b>{cliente && cliente.nome}</b> (fiado).</div>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Compra de <b>{cliente && cliente.nome}</b>. Como você quer pagar?</div>
             {itens.map((i) => (
               <div key={i.id} style={S.summaryRow}>
                 <span>{i.qty}x {i.name}</span>
@@ -508,8 +531,13 @@ export default function Pedido() {
               <span style={{ fontWeight: 700 }}>Total</span>
               <span style={{ fontWeight: 800, color: "var(--brand)", fontSize: 18 }}>{brl(total)}</span>
             </div>
-            <button style={S.primary} onClick={registrar} disabled={loading}>
-              {loading ? <Loader2 size={18} className="spin" /> : "Confirmar e registrar"}
+            {pixCfg && (
+              <button style={S.primary} onClick={() => registrar("pix")} disabled={loading}>
+                {loading ? <Loader2 size={18} className="spin" /> : <><QrCode size={18} /> Pagar agora (Pix)</>}
+              </button>
+            )}
+            <button style={pixCfg ? S.outline : S.primary} onClick={() => registrar("anotar")} disabled={loading}>
+              {loading ? <Loader2 size={18} className="spin" /> : <><NotebookPen size={18} /> Anotar na minha conta</>}
             </button>
             <button style={S.secondary} onClick={() => setConfirmOpen(false)} disabled={loading}>Voltar e editar</button>
           </div>
@@ -525,6 +553,8 @@ export default function Pedido() {
 }
 
 const S = {
+  outline: { width: "100%", border: "1.5px solid var(--brand)", borderRadius: 14, padding: "14px 0", background: "var(--surface)", color: "var(--brand)", fontSize: 16, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 },
+  pixWait: { background: "var(--gold-soft, #fdf3e1)", color: "var(--ink-2)", borderRadius: 14, padding: "12px 14px", fontSize: 13.5, lineHeight: 1.45, marginBottom: 14 },
   page: {
     minHeight: "100vh",
     background: "radial-gradient(700px 320px at 50% -80px, rgba(201,92,112,0.16), transparent 70%), var(--bg)",

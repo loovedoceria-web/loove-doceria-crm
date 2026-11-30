@@ -405,7 +405,7 @@ export default function App() {
         setSales((prev) => (prev.some((x) => x.id === nova.id) ? prev : [nova, ...prev].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))));
         if (nova.source === "qr") {
           const { person, product } = splitPersonProduct(nova.product_name);
-          addToast(`Nova compra pelo QR: ${person.split(" ")[0]} — ${nova.qty > 1 ? nova.qty + "x " : ""}${product}`);
+          addToast(`${nova.pay_choice === "pix" ? "Pix pelo QR (confira no banco)" : "Nova compra pelo QR"}: ${person.split(" ")[0]} — ${nova.qty > 1 ? nova.qty + "x " : ""}${product}`);
         }
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "customers" }, (payload) => {
@@ -4872,7 +4872,7 @@ function VendasEmpresa({
                                   {isItemPaid ? <CheckCircle2 size={16} /> : <Clock size={16} />}
                                 </button>
                                 <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {formatDatePt(s.date)} — <span style={{ color: "var(--ink)", fontWeight: 500 }}>{productLabel}</span> — <b style={{ color: isItemPaid ? "var(--ok)" : "var(--ink)" }}>{brl(s.total)}</b>{s.source === "qr" && <QrBadge />}
+                                  {formatDatePt(s.date)} — <span style={{ color: "var(--ink)", fontWeight: 500 }}>{productLabel}</span> — <b style={{ color: isItemPaid ? "var(--ok)" : "var(--ink)" }}>{brl(s.total)}</b>{s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} />}
                                 </span>
                               </div>
 
@@ -4963,7 +4963,7 @@ function VendasEmpresa({
                         }}>
                           {isPaid ? "Pago" : "Pendente"}
                         </span>
-                        {s.source === "qr" && <QrBadge />}
+                        {s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} />}
                       </div>
                       <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
                         {itemQty > 1 ? `${itemQty}x ` : ""}{product}
@@ -5725,6 +5725,14 @@ function ListRow({ title, subtitle, value, valueColor, onEdit, onDelete, icon })
         </div>
       </div>
     </div>
+  );
+}
+
+function PixBadge({ paid }) {
+  return (
+    <span title={paid ? "Cliente pagou via Pix pelo QR" : "Cliente escolheu pagar agora via Pix: confira no banco e marque como pago"} style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, letterSpacing: "0.4px", padding: "2px 6px", borderRadius: 6, background: paid ? "var(--ok-soft, #e3f4ea)" : "var(--gold-soft)", color: paid ? "var(--ok)" : "var(--gold)", verticalAlign: "middle" }}>
+      {paid ? "PIX" : "PIX? CONFERIR"}
+    </span>
   );
 }
 
