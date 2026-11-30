@@ -64,6 +64,7 @@ import jsPDF from "jspdf";
 import "jspdf-autotable";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
+import ProdutoIcone from "./ProdutoIcone";
 
 const CATEGORIAS_PRODUTO = ["Doces", "Bolos", "Salgados", "Bebidas", "Outros"];
 const CATEGORIAS_GASTO = [
@@ -3073,6 +3074,9 @@ function CardapioDia({ products, setView, addToast }) {
                   <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                   <div style={{ width: 24, height: 24, borderRadius: 8, border: on ? "none" : "1.5px solid var(--line-strong)", background: on ? "var(--brand)" : "#fff", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     {on && <Check size={15} strokeWidth={3} />}
+                  </div>
+                  <div style={{ width: 52, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <ProdutoIcone name={p.name} size={52} fallback={<Cookie size={26} color="var(--muted-2)" />} />
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
