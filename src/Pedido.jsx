@@ -6,7 +6,7 @@
 // grava tabelas diretamente e o preço sempre vem do cadastro de produtos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy, QrCode, NotebookPen } from "lucide-react";
+import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy, QrCode, NotebookPen, MessageSquareHeart, Star, Lightbulb } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
 import { buildPixPayload, copyText } from "./pix";
@@ -24,7 +24,14 @@ const ERROS = {
   limite_diario: "Limite de itens por dia atingido. Fale com a Loove.",
   configuracao: "Sistema em configuração. Fale com a Loove.",
   esgotado: "Esse produto acabou. Atualize a página.",
+  feedback_invalido: "Escolha se é uma sugestão ou uma avaliação.",
+  nota_obrigatoria: "Toque nas estrelas para dar sua nota.",
+  mensagem_obrigatoria: "Escreva sua sugestão antes de enviar.",
+  texto_longo: "O texto ficou muito grande. Tente resumir um pouco.",
+  limite_feedback: "Você já mandou várias mensagens hoje. Obrigado! Tente de novo amanhã.",
 };
+
+const NOTA_TEXTO = ["", "Não gostei", "Poderia ser melhor", "Bom", "Muito bom", "Amei! 💕"];
 
 // Limite de quanto a pessoa pode escolher de um produto
 function maxQty(p) {
@@ -143,6 +150,11 @@ export default function Pedido() {
   const [resultado, setResultado] = useState(null);
   const [extrato, setExtrato] = useState(null);
   const [pixCfg, setPixCfg] = useState(null);
+  const [fbTipo, setFbTipo] = useState("avaliacao");
+  const [fbNota, setFbNota] = useState(0);
+  const [fbProduto, setFbProduto] = useState("");
+  const [fbMsg, setFbMsg] = useState("");
+  const [fbVolta, setFbVolta] = useState("produtos");
 
   useEffect(() => {
     rpc("qr_produtos", {})
@@ -299,6 +311,41 @@ export default function Pedido() {
     setLoading(false);
   }
 
+  function abrirFeedback() {
+    setErro("");
+    setFbVolta(step === "feedback" || step === "feedbackOk" ? fbVolta : step);
+    setFbTipo("avaliacao");
+    setFbNota(0);
+    setFbProduto("");
+    setFbMsg("");
+    setStep("feedback");
+  }
+
+  async function enviarFeedback(e) {
+    e.preventDefault();
+    setErro("");
+    if (fbTipo === "avaliacao" && !fbNota) return setErro(ERROS.nota_obrigatoria);
+    if (fbTipo === "sugestao" && !fbMsg.trim()) return setErro(ERROS.mensagem_obrigatoria);
+    setLoading(true);
+    try {
+      const r = await rpc("qr_enviar_feedback", {
+        p_customer_id: cliente.id,
+        p_phone: cliente.phone,
+        p_tipo: fbTipo,
+        p_nota: fbTipo === "avaliacao" ? fbNota : null,
+        p_produto: fbProduto || null,
+        p_mensagem: fbMsg,
+      });
+      if (!r.ok) {
+        setErro(ERROS[r.erro] || "Não foi possível enviar.");
+        if (r.erro === "cliente_nao_encontrado") sair();
+      } else setStep("feedbackOk");
+    } catch (err) {
+      setErro(err.message);
+    }
+    setLoading(false);
+  }
+
   function sair() {
     saveCliente(null);
     setCliente(null);
@@ -322,6 +369,11 @@ export default function Pedido() {
             <div style={S.brand}>Loove Doceria</div>
             <div style={S.brandSub}>{cliente ? `Olá, ${primeiroNome}! 👋` : "Registre o que você pegou"}</div>
           </div>
+          {cliente && step !== "feedback" && step !== "feedbackOk" && (
+            <button onClick={abrirFeedback} style={S.ghostBtn} aria-label="Sugestões e avaliações" title="Sugestões e avaliações">
+              <MessageSquareHeart size={18} />
+            </button>
+          )}
           {cliente && step !== "sucesso" && (
             <button onClick={abrirExtrato} style={S.ghostBtn} aria-label="Meu extrato">
               <ReceiptText size={18} />
@@ -467,6 +519,73 @@ export default function Pedido() {
             </div>
             <button style={S.primary} onClick={() => setStep("produtos")}>Registrar outra coisa</button>
             <button style={S.secondary} onClick={abrirExtrato}>Ver meu extrato</button>
+            <button style={S.feedbackLink} onClick={abrirFeedback}>
+              <MessageSquareHeart size={16} /> Deixar uma sugestão ou avaliação
+            </button>
+          </div>
+        )}
+
+        {/* 6. Sugestões e avaliações (privado: só a Loove vê) */}
+        {step === "feedback" && cliente && (
+          <form onSubmit={enviarFeedback} style={S.card}>
+            <button type="button" onClick={() => { setErro(""); setStep(fbVolta === "extrato" && !extrato ? "produtos" : fbVolta); }} style={S.back}><ArrowLeft size={16} /> Voltar</button>
+            <h1 style={S.title}>Fale com a Loove</h1>
+            <p style={{ ...S.text, marginBottom: 12 }}>Conta pra gente o que achou ou o que podemos melhorar.</p>
+            <div style={S.privado}>🔒 Só a equipe da Loove lê. Nada fica público.</div>
+
+            <div style={S.tabs}>
+              <button type="button" style={{ ...S.tab, ...(fbTipo === "avaliacao" ? S.tabOn : {}) }} onClick={() => { setErro(""); setFbTipo("avaliacao"); }}>
+                <Star size={16} /> Avaliação
+              </button>
+              <button type="button" style={{ ...S.tab, ...(fbTipo === "sugestao" ? S.tabOn : {}) }} onClick={() => { setErro(""); setFbTipo("sugestao"); }}>
+                <Lightbulb size={16} /> Sugestão
+              </button>
+            </div>
+
+            {fbTipo === "avaliacao" && (
+              <>
+                <label style={S.label}>Sua nota</label>
+                <div style={S.stars}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button type="button" key={n} onClick={() => setFbNota(n)} style={S.starBtn} aria-label={`${n} estrela${n > 1 ? "s" : ""}`}>
+                      <Star size={34} strokeWidth={1.8} color={n <= fbNota ? "#e7a93b" : "#d9c9cc"} fill={n <= fbNota ? "#f3bd4f" : "none"} />
+                    </button>
+                  ))}
+                </div>
+                <div style={{ textAlign: "center", fontSize: 14, fontWeight: 700, color: "var(--ink-2)", minHeight: 20, marginBottom: 12 }}>{NOTA_TEXTO[fbNota]}</div>
+                <label style={S.label}>Sobre qual produto? <span style={{ fontWeight: 500, color: "var(--muted-2)" }}>(opcional)</span></label>
+                <select style={{ ...S.input, fontSize: 16 }} value={fbProduto} onChange={(e) => setFbProduto(e.target.value)}>
+                  <option value="">A Loove em geral</option>
+                  {produtos.map((p) => (
+                    <option key={p.id} value={p.name}>{p.name.charAt(0).toUpperCase() + p.name.slice(1)}</option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            <label style={S.label}>
+              {fbTipo === "sugestao" ? "Sua sugestão" : <>Quer contar mais? <span style={{ fontWeight: 500, color: "var(--muted-2)" }}>(opcional)</span></>}
+            </label>
+            <textarea
+              style={{ ...S.input, fontSize: 16, minHeight: 120, resize: "vertical", fontFamily: "inherit", lineHeight: 1.45 }}
+              placeholder={fbTipo === "sugestao" ? "Ex: Poderiam ter uma opção sem açúcar..." : "O que você gostou ou o que podemos melhorar?"}
+              value={fbMsg}
+              maxLength={1000}
+              onChange={(e) => setFbMsg(e.target.value)}
+            />
+            <div style={{ fontSize: 12, color: "var(--muted-2)", textAlign: "right", marginTop: -8, marginBottom: 12 }}>{fbMsg.length}/1000</div>
+            <button type="submit" style={S.primary} disabled={loading}>
+              {loading ? <Loader2 size={18} className="spin" /> : "Enviar para a Loove"}
+            </button>
+          </form>
+        )}
+
+        {step === "feedbackOk" && (
+          <div style={{ ...S.card, textAlign: "center" }}>
+            <div style={S.successIcon}><MessageSquareHeart size={32} /></div>
+            <h1 style={{ ...S.title, marginTop: 14 }}>Obrigado, {primeiroNome}!</h1>
+            <p style={S.text}>Sua mensagem chegou direto pra equipe da Loove. A gente lê tudo com carinho. 💕</p>
+            <button style={S.primary} onClick={() => setStep("produtos")}>Voltar ao cardápio</button>
           </div>
         )}
 
@@ -553,6 +672,13 @@ export default function Pedido() {
 }
 
 const S = {
+  feedbackLink: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", border: "none", background: "transparent", color: "var(--brand)", fontSize: 14, fontWeight: 700, padding: "12px 0 2px", cursor: "pointer" },
+  privado: { background: "var(--brand-soft)", color: "var(--ink-2)", borderRadius: 12, padding: "10px 12px", fontSize: 13, fontWeight: 600, marginBottom: 16 },
+  tabs: { display: "flex", gap: 8, marginBottom: 16 },
+  tab: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "11px 0", borderRadius: 12, border: "1.5px solid var(--line)", background: "var(--surface)", color: "var(--muted)", fontSize: 15, fontWeight: 700, cursor: "pointer" },
+  tabOn: { borderColor: "var(--brand)", background: "var(--brand-soft)", color: "var(--brand)" },
+  stars: { display: "flex", justifyContent: "center", gap: 6, marginBottom: 6 },
+  starBtn: { background: "none", border: "none", padding: 2, cursor: "pointer", lineHeight: 0 },
   outline: { width: "100%", border: "1.5px solid var(--brand)", borderRadius: 14, padding: "14px 0", background: "var(--surface)", color: "var(--brand)", fontSize: 16, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 },
   pixWait: { background: "var(--gold-soft, #fdf3e1)", color: "var(--ink-2)", borderRadius: 14, padding: "12px 14px", fontSize: 13.5, lineHeight: 1.45, marginBottom: 14 },
   page: {

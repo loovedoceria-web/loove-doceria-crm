@@ -87,3 +87,7 @@ grant execute on function public.qr_pix_config() to anon, authenticated;
 
 -- qr_meu_extrato: o cliente vê só o que está em aberto (de qualquer mês); pagas ficam ocultas.
 -- Aplicado pela migration "qr_extrato_so_em_aberto".
+
+-- Sugestões & Avaliações privadas (/pedido → CRM): tabela public.feedback (só autenticados leem)
+-- e função public.qr_enviar_feedback (security definer, liberada para anon; limite de 10 por dia por cliente).
+-- Aplicado pela migration "feedback_sugestoes_avaliacoes".
