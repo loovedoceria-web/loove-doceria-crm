@@ -432,7 +432,8 @@ export default function App() {
         setAvisosPix((prev) => (prev.some((x) => x.id === a.id) ? prev : [a, ...prev]));
         const ids = new Set(a.sale_ids || []);
         setSales((prev) => prev.map((s) => (ids.has(s.id) ? { ...s, pay_choice: "pix" } : s)));
-        addToast(`💰 ${(a.customer_name || "Cliente").split(" ")[0]} avisou que pagou ${brl(a.amount)} no Pix. Confira no banco!`);
+        // Pix escolhido na compra já gera o aviso de "nova compra"; aqui só o "Já paguei" do extrato
+        if (a.origem !== "compra") addToast(`💰 ${(a.customer_name || "Cliente").split(" ")[0]} avisou que pagou ${brl(a.amount)} no Pix. Confira no banco!`);
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "feedback" }, (payload) => {
         const f = payload.new;
@@ -5780,7 +5781,7 @@ function AvisosPagamento({ avisos, onResolver }) {
     <div style={{ background: "var(--gold-soft)", border: "1.5px solid #efd9a8", borderRadius: 18, padding: "14px 16px", marginBottom: 22 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: "var(--ink)", fontSize: 15 }}>
         <Banknote size={18} style={{ color: "var(--gold)" }} />
-        {avisos.length === 1 ? "1 cliente avisou que pagou" : `${avisos.length} clientes avisaram que pagaram`}
+        {avisos.length === 1 ? "1 Pix para conferir no banco" : `${avisos.length} Pix para conferir no banco`}
       </div>
       <div style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "2px 0 12px" }}>
         Confira no banco se o Pix caiu. Ao confirmar, as compras da pessoa são marcadas como pagas.
@@ -5795,7 +5796,7 @@ function AvisosPagamento({ avisos, onResolver }) {
                   {a.customer_name} <span style={{ color: "var(--gold)", fontWeight: 800 }}>· {brl(a.amount)}</span>
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                  Avisou em {d.toLocaleDateString("pt-BR")} às {d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {(a.sale_ids || []).length} compra(s) · {formatPhone(a.customer_phone)}
+                  {a.origem === "compra" ? "Pagou no Pix na hora da compra" : "Avisou que pagou a conta do extrato"} · {d.toLocaleDateString("pt-BR")} às {d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {(a.sale_ids || []).length} compra(s) · {formatPhone(a.customer_phone)}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
