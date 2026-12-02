@@ -261,6 +261,7 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
+  const [avisosPix, setAvisosPix] = useState([]); // clientes que avisaram "Já paguei" no extrato do QR
   const [dataLoading, setDataLoading] = useState(false);
 
   // Configuração do Dia de Início do Ciclo (Persistente no localStorage)
@@ -381,6 +382,12 @@ export default function App() {
         ]);
         if (cus && cus.data) setCustomers(cus.data);
         supabase
+          .from("payment_notices")
+          .select("*")
+          .eq("status", "pendente")
+          .order("created_at", { ascending: false })
+          .then(({ data }) => setAvisosPix(data || []));
+        supabase
           .from("feedback")
           .select("id", { count: "exact", head: true })
           .eq("read", false)
@@ -419,6 +426,14 @@ export default function App() {
           addToast(`${nova.pay_choice === "pix" ? "Pix pelo QR (confira no banco)" : "Nova compra pelo QR"}: ${person.split(" ")[0]} — ${nova.qty > 1 ? nova.qty + "x " : ""}${product}`);
         }
       })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "payment_notices" }, (payload) => {
+        const a = payload.new;
+        if (!a || !a.id) return;
+        setAvisosPix((prev) => (prev.some((x) => x.id === a.id) ? prev : [a, ...prev]));
+        const ids = new Set(a.sale_ids || []);
+        setSales((prev) => prev.map((s) => (ids.has(s.id) ? { ...s, pay_choice: "pix" } : s)));
+        addToast(`💰 ${(a.customer_name || "Cliente").split(" ")[0]} avisou que pagou ${brl(a.amount)} no Pix. Confira no banco!`);
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "feedback" }, (payload) => {
         const f = payload.new;
         if (!f || !f.id) return;
@@ -435,6 +450,22 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [session]);
+
+  // Aviso "Já paguei": caiu no banco → dá baixa em tudo; não caiu → volta para em aberto
+  async function resolverAvisoPix(aviso, caiu) {
+    const ids = aviso.sale_ids || [];
+    const nome = (aviso.customer_name || "Cliente").split(" ")[0];
+    const ok = caiu
+      ? await bulkUpdateSales(ids, { status: "Pago" }, `${nome}: pagamento de ${brl(aviso.amount)} confirmado!`)
+      : await bulkUpdateSales(ids, { pay_choice: null }, `${nome}: voltou para em aberto.`);
+    if (!ok && ids.length) return;
+    const { error } = await supabase
+      .from("payment_notices")
+      .update({ status: caiu ? "confirmado" : "recusado", resolved_at: new Date().toISOString() })
+      .eq("id", aviso.id);
+    if (error) return addToast("Erro ao fechar o aviso: " + error.message, "error");
+    setAvisosPix((prev) => prev.filter((x) => x.id !== aviso.id));
+  }
 
   async function saveCustomer(id, payload) {
     if (!session) return false;
@@ -957,6 +988,7 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         pendingCount={metrics.devedores.length}
         feedbackUnread={feedbackUnread}
+        avisosCount={avisosPix.length}
       />
 
       <div style={mainContentStyle} className="app-main">
@@ -964,6 +996,9 @@ export default function App() {
           <SkeletonGrid />
         ) : (
           <div key={view} className="page-enter">
+            {["dashboard", "empresa", "clientes"].includes(view) && (
+              <AvisosPagamento avisos={avisosPix} onResolver={resolverAvisoPix} />
+            )}
             {view === "dashboard" && (
               <Dashboard
                 dataFormatada={dataFormatada}
@@ -1047,6 +1082,7 @@ export default function App() {
             {view === "clientes" && (
               <Clientes
                 customers={customers}
+                avisosPix={avisosPix}
                 sales={sales}
                 cycleStartDay={cycleStartDay}
                 onSave={saveCustomer}
@@ -1302,7 +1338,7 @@ function ConfirmDialog({ isOpen, title, itemName, onConfirm, onCancel }) {
   );
 }
 
-function Sidebar({ view, setView, onLogout, isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile, pendingCount, feedbackUnread }) {
+function Sidebar({ view, setView, onLogout, isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile, pendingCount, feedbackUnread, avisosCount }) {
   const groups = [
     {
       title: "Visão geral",
@@ -1317,7 +1353,7 @@ function Sidebar({ view, setView, onLogout, isCollapsed, setIsCollapsed, isMobil
       items: [
         { key: "empresa", label: "Vendas Empresa", icon: Briefcase, badge: pendingCount },
         { key: "cardapio", label: "Cardápio do dia", icon: CalendarClock },
-        { key: "clientes", label: "Clientes & QR", icon: Users },
+        { key: "clientes", label: "Clientes & QR", icon: Users, badge: avisosCount, badgeTitle: "Pagamentos avisados para conferir no banco" },
         { key: "vendas", label: "Vendas Balcão", icon: ShoppingCart },
         { key: "produtos", label: "Produtos", icon: Cookie },
       ],
@@ -3203,7 +3239,7 @@ function formatPhone(d) {
   return v;
 }
 
-function Clientes({ customers, sales, cycleStartDay, onSave, onBulkUpdate, setView }) {
+function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSave, onBulkUpdate, setView }) {
   const [search, setSearch] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [editing, setEditing] = useState(null); // null fechado | {} novo | cliente
@@ -3582,6 +3618,11 @@ function Clientes({ customers, sales, cycleStartDay, onSave, onBulkUpdate, setVi
                       <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {c.full_name}
                         {c.source === "qr" && <QrBadge />}
+                        {avisosPix.some((a) => a.customer_id === c.id) && (
+                          <span title="Avisou no QR que pagou via Pix: confira no banco" style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, letterSpacing: "0.4px", padding: "2px 6px", borderRadius: 6, background: "var(--gold-soft)", color: "var(--gold)", verticalAlign: "middle" }}>
+                            AVISOU PIX
+                          </span>
+                        )}
                         {!c.active && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: "var(--muted)" }}>INATIVO</span>}
                       </div>
                       <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
@@ -5723,6 +5764,64 @@ function Documentos({ documents, expenses, onAdd, onRemove, requestDelete }) {
   );
 }
 
+
+// ─── AVISOS DE PAGAMENTO ("Já paguei" no extrato do QR) ─────────────────────────
+function AvisosPagamento({ avisos, onResolver }) {
+  const [ocupado, setOcupado] = useState(null);
+  if (!avisos.length) return null;
+
+  async function resolver(a, caiu) {
+    setOcupado(a.id);
+    await onResolver(a, caiu);
+    setOcupado(null);
+  }
+
+  return (
+    <div style={{ background: "var(--gold-soft)", border: "1.5px solid #efd9a8", borderRadius: 18, padding: "14px 16px", marginBottom: 22 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: "var(--ink)", fontSize: 15 }}>
+        <Banknote size={18} style={{ color: "var(--gold)" }} />
+        {avisos.length === 1 ? "1 cliente avisou que pagou" : `${avisos.length} clientes avisaram que pagaram`}
+      </div>
+      <div style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "2px 0 12px" }}>
+        Confira no banco se o Pix caiu. Ao confirmar, as compras da pessoa são marcadas como pagas.
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {avisos.map((a) => {
+          const d = new Date(a.created_at);
+          return (
+            <div key={a.id} style={{ background: "var(--surface)", borderRadius: 14, padding: "12px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 180 }}>
+                <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                  {a.customer_name} <span style={{ color: "var(--gold)", fontWeight: 800 }}>· {brl(a.amount)}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  Avisou em {d.toLocaleDateString("pt-BR")} às {d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {(a.sale_ids || []).length} compra(s) · {formatPhone(a.customer_phone)}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  disabled={ocupado === a.id}
+                  onClick={() => resolver(a, false)}
+                  title="Não achei esse Pix no banco: as compras voltam para em aberto"
+                  style={{ border: "1px solid var(--line)", background: "#fff", color: "var(--muted)", borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+                >
+                  Não caiu
+                </button>
+                <button
+                  disabled={ocupado === a.id}
+                  onClick={() => resolver(a, true)}
+                  style={{ border: "none", background: "var(--ok)", color: "#fff", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+                >
+                  {ocupado === a.id ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Caiu, confirmar
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // ─── SUGESTÕES & AVALIAÇÕES (privado: chegam da página do QR, só a equipe vê) ───
 function Estrelas({ nota, size = 15 }) {

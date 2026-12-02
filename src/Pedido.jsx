@@ -28,6 +28,8 @@ const ERROS = {
   nota_obrigatoria: "Toque nas estrelas para dar sua nota.",
   mensagem_obrigatoria: "Escreva sua sugestão antes de enviar.",
   texto_longo: "O texto ficou muito grande. Tente resumir um pouco.",
+  nada_em_aberto: "Não tem nada em aberto para avisar.",
+  valor_mudou: "Seu extrato mudou (entrou compra nova). Atualizamos o valor: confira e pague de novo pelo código abaixo.",
   limite_feedback: "Você já mandou várias mensagens hoje. Obrigado! Tente de novo amanhã.",
 };
 
@@ -90,7 +92,7 @@ async function rpc(name, args) {
 }
 
 // Caixa de pagamento Pix (copia e cola + QR) com o valor já preenchido
-function PixPagamento({ cfg, valor, onErro }) {
+function PixPagamento({ cfg, valor, onErro, onJaPaguei, avisando }) {
   const code = useMemo(() => (cfg && valor > 0 ? buildPixPayload(cfg, valor) : ""), [cfg, valor]);
   const [qr, setQr] = useState("");
   const [copiado, setCopiado] = useState(false);
@@ -131,6 +133,11 @@ function PixPagamento({ cfg, valor, onErro }) {
       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 10, lineHeight: 1.45 }}>
         Pagamento para <b>{cfg.nome}</b>. Depois que a Loove confirmar, aparece como pago.
       </div>
+      {onJaPaguei && (
+        <button style={{ ...S.outline, marginTop: 14 }} onClick={onJaPaguei} disabled={avisando}>
+          {avisando ? <Loader2 size={18} className="spin" /> : <><Check size={18} /> Já paguei, avisar a Loove</>}
+        </button>
+      )}
     </div>
   );
 }
@@ -155,6 +162,8 @@ export default function Pedido() {
   const [fbProduto, setFbProduto] = useState("");
   const [fbMsg, setFbMsg] = useState("");
   const [fbVolta, setFbVolta] = useState("produtos");
+  const [avisoOk, setAvisoOk] = useState(null);
+  const [confirmPago, setConfirmPago] = useState(false);
 
   useEffect(() => {
     rpc("qr_produtos", {})
@@ -303,11 +312,30 @@ export default function Pedido() {
         if (r.erro === "cliente_nao_encontrado") sair();
       } else {
         setExtrato(r);
+        setAvisoOk(null);
         setStep("extrato");
       }
     } catch (err) {
       setErro(err.message);
     }
+    setLoading(false);
+  }
+
+  async function avisarPagamento() {
+    setErro("");
+    setLoading(true);
+    try {
+      const r = await rpc("qr_avisar_pagamento", { p_customer_id: cliente.id, p_phone: cliente.phone, p_valor: emAberto });
+      if (!r.ok) {
+        setErro(ERROS[r.erro] || "Não foi possível avisar.");
+        if (r.erro === "cliente_nao_encontrado") sair();
+      } else setAvisoOk(Number(r.valor) || emAberto);
+      const ex = await rpc("qr_meu_extrato", { p_customer_id: cliente.id, p_phone: cliente.phone });
+      if (ex && ex.ok) setExtrato(ex);
+    } catch (err) {
+      setErro(err.message);
+    }
+    setConfirmPago(false);
     setLoading(false);
   }
 
@@ -598,10 +626,18 @@ export default function Pedido() {
               <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", opacity: 0.85 }}>Em aberto</div>
               <div style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 700 }}>{brl(extrato.em_aberto)}</div>
             </div>
-            {pixCfg && emAberto > 0 && <PixPagamento cfg={pixCfg} valor={emAberto} onErro={setErro} />}
+            {avisoOk != null && (
+              <div style={S.avisoOk}>
+                <Check size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>Pronto! Avisamos a Loove que você pagou <b>{brl(avisoOk)}</b>. Assim que ela conferir no banco, sua conta fica em dia. 💕</span>
+              </div>
+            )}
+            {pixCfg && emAberto > 0 && (
+              <PixPagamento cfg={pixCfg} valor={emAberto} onErro={setErro} onJaPaguei={() => setConfirmPago(true)} avisando={loading} />
+            )}
             {Number(extrato.pix_aguardando) > 0 && (
               <div style={S.pixWait}>
-                Pix de <b>{brl(extrato.pix_aguardando)}</b> aguardando a Loove confirmar. Se você ainda não pagou, pague pelo código que apareceu na hora da compra ou fale com a Loove.
+                Pix de <b>{brl(extrato.pix_aguardando)}</b> aguardando a Loove conferir no banco. Se você ainda não pagou, fale com a Loove.
               </div>
             )}
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--muted)", margin: "4px 0 8px" }}>O que está em aberto</div>
@@ -631,6 +667,22 @@ export default function Pedido() {
           <button style={{ ...S.primary, width: "auto", padding: "14px 22px", margin: 0 }} onClick={() => setConfirmOpen(true)}>
             Confirmar
           </button>
+        </div>
+      )}
+
+      {/* Confirmar "Já paguei" */}
+      {confirmPago && (
+        <div style={S.sheetBackdrop} onClick={() => !loading && setConfirmPago(false)}>
+          <div style={S.sheet} onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 6 }}>Você já fez o Pix?</div>
+            <div style={{ fontSize: 14, color: "var(--muted)", marginBottom: 16, lineHeight: 1.5 }}>
+              Vamos avisar a Loove que você pagou <b style={{ color: "var(--ink)" }}>{brl(emAberto)}</b>. Ela confere no banco e dá baixa na sua conta.
+            </div>
+            <button style={S.primary} onClick={avisarPagamento} disabled={loading}>
+              {loading ? <Loader2 size={18} className="spin" /> : <><Check size={18} /> Sim, já paguei</>}
+            </button>
+            <button style={S.secondary} onClick={() => setConfirmPago(false)} disabled={loading}>Ainda não</button>
+          </div>
         </div>
       )}
 
@@ -672,6 +724,7 @@ export default function Pedido() {
 }
 
 const S = {
+  avisoOk: { display: "flex", gap: 8, background: "var(--ok-soft, #e3f4ea)", color: "var(--ok, #1f8f55)", borderRadius: 14, padding: "12px 14px", fontSize: 14, lineHeight: 1.45, fontWeight: 600, marginBottom: 14 },
   feedbackLink: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", border: "none", background: "transparent", color: "var(--brand)", fontSize: 14, fontWeight: 700, padding: "12px 0 2px", cursor: "pointer" },
   privado: { background: "var(--brand-soft)", color: "var(--ink-2)", borderRadius: 12, padding: "10px 12px", fontSize: 13, fontWeight: 600, marginBottom: 16 },
   tabs: { display: "flex", gap: 8, marginBottom: 16 },

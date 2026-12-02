@@ -91,3 +91,7 @@ grant execute on function public.qr_pix_config() to anon, authenticated;
 -- Sugestões & Avaliações privadas (/pedido → CRM): tabela public.feedback (só autenticados leem)
 -- e função public.qr_enviar_feedback (security definer, liberada para anon; limite de 10 por dia por cliente).
 -- Aplicado pela migration "feedback_sugestoes_avaliacoes".
+
+-- Aviso "Já paguei" no extrato do QR: tabela public.payment_notices e função public.qr_avisar_pagamento
+-- (marca as compras em aberto como Pix aguardando e cria o aviso para conferir no CRM).
+-- Aplicado pela migration "avisos_pagamento_extrato".
