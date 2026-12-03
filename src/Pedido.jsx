@@ -397,14 +397,9 @@ export default function Pedido() {
             <div style={S.brand}>Loove Doceria</div>
             <div style={S.brandSub}>{cliente ? `Olá, ${primeiroNome}! 👋` : "Registre o que você pegou"}</div>
           </div>
-          {cliente && step !== "feedback" && step !== "feedbackOk" && (
-            <button onClick={abrirFeedback} style={S.ghostBtn} aria-label="Sugestões e avaliações" title="Sugestões e avaliações">
-              <MessageSquareHeart size={18} />
-            </button>
-          )}
           {cliente && step !== "sucesso" && (
-            <button onClick={abrirExtrato} style={S.ghostBtn} aria-label="Meu extrato">
-              <ReceiptText size={18} />
+            <button onClick={abrirExtrato} style={S.extratoBtn} aria-label="Meu extrato">
+              <ReceiptText size={20} /> Meu extrato
             </button>
           )}
         </div>
@@ -757,6 +752,7 @@ const S = {
   logo: { width: 48, height: 48, borderRadius: 16, objectFit: "cover", boxShadow: "0 0 0 3px var(--brand-soft)" },
   brand: { fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 20 },
   brandSub: { fontSize: 14, color: "var(--muted)", fontWeight: 500 },
+  extratoBtn: { background: "var(--surface)", border: "1.5px solid var(--brand-line, #f2c9cf)", borderRadius: 14, height: 46, padding: "0 14px", display: "flex", alignItems: "center", gap: 7, color: "var(--brand)", fontSize: 15, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap", boxShadow: "0 2px 8px rgba(224,104,122,0.10)" },
   ghostBtn: { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 12, width: 42, height: 42, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--brand)", cursor: "pointer" },
   card: { background: "var(--surface)", border: "1px solid var(--line-soft)", borderRadius: 22, padding: 22, boxShadow: "var(--shadow-md)", display: "flex", flexDirection: "column" },
   title: { fontFamily: "var(--font-display)", fontSize: 26, margin: "0 0 6px", fontWeight: 700 },
