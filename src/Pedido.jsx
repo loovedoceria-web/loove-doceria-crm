@@ -6,7 +6,7 @@
 // grava tabelas diretamente e o preço sempre vem do cadastro de produtos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy, QrCode, NotebookPen, MessageSquareHeart, Star, Lightbulb } from "lucide-react";
+import { Minus, Plus, Check, ArrowLeft, Loader2, ReceiptText, LogOut, Copy, QrCode, NotebookPen, MessageSquareHeart, Star, Lightbulb, ChevronRight } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
 import { buildPixPayload, copyText } from "./pix";
@@ -510,6 +510,16 @@ export default function Pedido() {
                 </div>
               </div>
             ))}
+            {produtos.length > 0 && (
+              <button onClick={abrirFeedback} style={S.feedbackCard}>
+                <div style={S.feedbackCardIcon}><MessageSquareHeart size={24} /></div>
+                <div style={{ flex: 1, textAlign: "left" }}>
+                  <div style={{ fontWeight: 800, fontSize: 16, color: "var(--ink)" }}>Deixe sua sugestão ou avaliação</div>
+                  <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2, lineHeight: 1.4 }}>Conta pra gente o que achou ou o que podemos melhorar. Só a Loove lê. 💕</div>
+                </div>
+                <ChevronRight size={20} style={{ color: "var(--brand)", flexShrink: 0 }} />
+              </button>
+            )}
             <button onClick={sair} style={S.switchUser}><LogOut size={14} /> Não é você? Trocar de pessoa</button>
             <div style={{ height: 96 }} />
           </>
@@ -724,6 +734,8 @@ export default function Pedido() {
 }
 
 const S = {
+  feedbackCard: { display: "flex", alignItems: "center", gap: 12, width: "100%", background: "var(--surface)", border: "1.5px dashed var(--brand)", borderRadius: 18, padding: "16px 14px", margin: "6px 0 18px", cursor: "pointer", boxShadow: "0 4px 14px rgba(224,104,122,0.10)" },
+  feedbackCardIcon: { width: 46, height: 46, borderRadius: 14, background: "var(--brand-soft)", color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   avisoOk: { display: "flex", gap: 8, background: "var(--ok-soft, #e3f4ea)", color: "var(--ok, #1f8f55)", borderRadius: 14, padding: "12px 14px", fontSize: 14, lineHeight: 1.45, fontWeight: 600, marginBottom: 14 },
   feedbackLink: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", border: "none", background: "transparent", color: "var(--brand)", fontSize: 14, fontWeight: 700, padding: "12px 0 2px", cursor: "pointer" },
   privado: { background: "var(--brand-soft)", color: "var(--ink-2)", borderRadius: 12, padding: "10px 12px", fontSize: 13, fontWeight: 600, marginBottom: 16 },
