@@ -29,7 +29,7 @@ const ERROS = {
   mensagem_obrigatoria: "Escreva sua sugestão antes de enviar.",
   texto_longo: "O texto ficou muito grande. Tente resumir um pouco.",
   nada_em_aberto: "Não tem nada em aberto para avisar.",
-  valor_mudou: "Seu extrato mudou (entrou compra nova). Atualizamos o valor: confira e pague de novo pelo código abaixo.",
+  valor_mudou: "Seu extrato mudou desde que você abriu. Atualizamos: confira o que vai pagar e pague de novo pelo código abaixo.",
   limite_feedback: "Você já mandou várias mensagens hoje. Obrigado! Tente de novo amanhã.",
 };
 
@@ -163,6 +163,7 @@ export default function Pedido() {
   const [fbMsg, setFbMsg] = useState("");
   const [fbVolta, setFbVolta] = useState("produtos");
   const [avisoOk, setAvisoOk] = useState(null);
+  const [sel, setSel] = useState(null); // compras escolhidas para pagar (null = todas em aberto)
   const [confirmPago, setConfirmPago] = useState(false);
 
   useEffect(() => {
@@ -176,6 +177,32 @@ export default function Pedido() {
   }, []);
 
   const emAberto = extrato ? Number(extrato.em_aberto) || 0 : 0;
+  // Compras em aberto que dá para pagar (as com Pix já avisado ficam de fora), agrupadas por mês
+  const abertos = extrato ? extrato.recentes.filter((r) => !r.pix && r.status !== "Pago") : [];
+  const escolhidos = sel ? abertos.filter((r) => sel.has(r.id)) : abertos;
+  const valorEscolhido = Math.round(escolhidos.reduce((a, r) => a + Number(r.total || 0), 0) * 100) / 100;
+  const meses = useMemo(() => {
+    if (!extrato) return [];
+    const m = new Map();
+    extrato.recentes.forEach((r) => {
+      const k = (r.date || "").slice(0, 7);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
+    });
+    return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, itens]) => {
+      const [y, mo] = k.split("-");
+      const nome = new Date(Number(y), Number(mo) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      const pagaveis = itens.filter((r) => !r.pix && r.status !== "Pago");
+      return { k, nome: nome.charAt(0).toUpperCase() + nome.slice(1), itens, pagaveis, total: pagaveis.reduce((a, r) => a + Number(r.total || 0), 0) };
+    });
+  }, [extrato]);
+  function marcar(ids, on) {
+    setSel((prev) => {
+      const s = new Set(prev || abertos.map((r) => r.id));
+      ids.forEach((id) => (on ? s.add(id) : s.delete(id)));
+      return s;
+    });
+  }
   const pixAgora = resultado && resultado.forma === "pix" ? Number(resultado.total) || 0 : 0;
 
   const itens = useMemo(
@@ -313,6 +340,7 @@ export default function Pedido() {
       } else {
         setExtrato(r);
         setAvisoOk(null);
+        setSel(null);
         setStep("extrato");
       }
     } catch (err) {
@@ -325,11 +353,17 @@ export default function Pedido() {
     setErro("");
     setLoading(true);
     try {
-      const r = await rpc("qr_avisar_pagamento", { p_customer_id: cliente.id, p_phone: cliente.phone, p_valor: emAberto });
+      const r = await rpc("qr_avisar_pagamento", {
+        p_customer_id: cliente.id,
+        p_phone: cliente.phone,
+        p_valor: valorEscolhido,
+        p_sale_ids: escolhidos.map((x) => x.id),
+      });
       if (!r.ok) {
         setErro(ERROS[r.erro] || "Não foi possível avisar.");
         if (r.erro === "cliente_nao_encontrado") sair();
-      } else setAvisoOk(Number(r.valor) || emAberto);
+      } else setAvisoOk(Number(r.valor) || valorEscolhido);
+      setSel(null);
       const ex = await rpc("qr_meu_extrato", { p_customer_id: cliente.id, p_phone: cliente.phone });
       if (ex && ex.ok) setExtrato(ex);
     } catch (err) {
@@ -637,27 +671,81 @@ export default function Pedido() {
                 <span>Pronto! Avisamos a Loove que você pagou <b>{brl(avisoOk)}</b>. Assim que ela conferir no banco, sua conta fica em dia. 💕</span>
               </div>
             )}
-            {pixCfg && emAberto > 0 && (
-              <PixPagamento cfg={pixCfg} valor={emAberto} onErro={setErro} onJaPaguei={() => setConfirmPago(true)} avisando={loading} />
-            )}
             {Number(extrato.pix_aguardando) > 0 && (
               <div style={S.pixWait}>
                 Pix de <b>{brl(extrato.pix_aguardando)}</b> aguardando a Loove conferir no banco. Se você ainda não pagou, fale com a Loove.
               </div>
             )}
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--muted)", margin: "4px 0 8px" }}>O que está em aberto</div>
             {extrato.recentes.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14 }}>Nada em aberto. Você está em dia! 💕</div>}
-            {extrato.recentes.map((r, idx) => (
-              <div key={idx} style={S.extratoRow}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{r.qty > 1 ? `${r.qty}x ` : ""}{r.produto}</div>
-                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    {r.date.split("-").reverse().join("/")} · {r.status === "Pago" ? "Pago" : r.pix ? "Pix aguardando confirmação" : "Anotado"}
-                  </div>
+
+            {abertos.length > 0 && (
+              <>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "var(--ink)", margin: "4px 0 2px" }}>O que você quer pagar?</div>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>Pague tudo, só um mês ou escolha as compras.</div>
+                <div style={S.chips}>
+                  <button type="button" style={{ ...S.chip, ...(escolhidos.length === abertos.length ? S.chipOn : {}) }} onClick={() => setSel(null)}>
+                    Tudo · {brl(emAberto)}
+                  </button>
+                  {meses.length > 1 && meses.filter((m) => m.pagaveis.length > 0).map((m) => {
+                    const so = escolhidos.length === m.pagaveis.length && m.pagaveis.every((r) => escolhidos.includes(r));
+                    return (
+                      <button type="button" key={m.k} style={{ ...S.chip, ...(so ? S.chipOn : {}) }} onClick={() => setSel(new Set(m.pagaveis.map((r) => r.id)))}>
+                        Só {m.nome.split(" ")[0].toLowerCase()} · {brl(m.total)}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div style={{ fontWeight: 700, color: r.status === "Pago" ? "var(--ok)" : "var(--ink)" }}>{brl(r.total)}</div>
-              </div>
-            ))}
+              </>
+            )}
+
+            {meses.map((m) => {
+              const marcadosMes = m.pagaveis.filter((r) => escolhidos.includes(r)).length;
+              const mesTodo = m.pagaveis.length > 0 && marcadosMes === m.pagaveis.length;
+              return (
+                <div key={m.k} style={S.mesBox}>
+                  <div style={S.mesHead}>
+                    {m.pagaveis.length > 0 ? (
+                      <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", flex: 1 }}>
+                        <input type="checkbox" style={S.check} checked={mesTodo} ref={(el) => el && (el.indeterminate = marcadosMes > 0 && !mesTodo)}
+                          onChange={(e) => marcar(m.pagaveis.map((r) => r.id), e.target.checked)} />
+                        <span style={{ fontWeight: 800 }}>{m.nome}</span>
+                      </label>
+                    ) : (
+                      <span style={{ fontWeight: 800, flex: 1 }}>{m.nome}</span>
+                    )}
+                    <span style={{ fontWeight: 800 }}>{brl(m.total)}</span>
+                  </div>
+                  {m.itens.map((r) => {
+                    const pagavel = !r.pix && r.status !== "Pago";
+                    return (
+                      <label key={r.id} style={{ ...S.extratoRow, cursor: pagavel ? "pointer" : "default", opacity: pagavel ? 1 : 0.6 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          {pagavel ? (
+                            <input type="checkbox" style={S.check} checked={escolhidos.includes(r)} onChange={(e) => marcar([r.id], e.target.checked)} />
+                          ) : (
+                            <span style={{ width: 20 }} />
+                          )}
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{r.qty > 1 ? `${r.qty}x ` : ""}{r.produto}</div>
+                            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                              {r.date.split("-").reverse().join("/")} · {r.pix ? "Pix aguardando confirmação" : "Anotado"}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 700 }}>{brl(r.total)}</div>
+                      </label>
+                    );
+                  })}
+                </div>
+              );
+            })}
+
+            {abertos.length > 0 && valorEscolhido <= 0 && (
+              <div style={{ ...S.pixWait, marginTop: 4 }}>Marque o que você quer pagar para gerar o Pix.</div>
+            )}
+            {pixCfg && valorEscolhido > 0 && (
+              <PixPagamento cfg={pixCfg} valor={valorEscolhido} onErro={setErro} onJaPaguei={() => setConfirmPago(true)} avisando={loading} />
+            )}
           </div>
         )}
       </div>
@@ -681,7 +769,8 @@ export default function Pedido() {
           <div style={S.sheet} onClick={(e) => e.stopPropagation()}>
             <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 6 }}>Você já fez o Pix?</div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginBottom: 16, lineHeight: 1.5 }}>
-              Vamos avisar a Loove que você pagou <b style={{ color: "var(--ink)" }}>{brl(emAberto)}</b>. Ela confere no banco e dá baixa na sua conta.
+              Vamos avisar a Loove que você pagou <b style={{ color: "var(--ink)" }}>{brl(valorEscolhido)}</b>
+              {escolhidos.length < abertos.length ? ` (${escolhidos.length} de ${abertos.length} compras)` : ""}. Ela confere no banco e dá baixa no que você pagou.
             </div>
             <button style={S.primary} onClick={avisarPagamento} disabled={loading}>
               {loading ? <Loader2 size={18} className="spin" /> : <><Check size={18} /> Sim, já paguei</>}
@@ -729,6 +818,12 @@ export default function Pedido() {
 }
 
 const S = {
+  chips: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 },
+  chip: { border: "1.5px solid var(--line)", background: "var(--surface)", color: "var(--ink-2)", borderRadius: 999, padding: "8px 13px", fontSize: 13.5, fontWeight: 700, cursor: "pointer" },
+  chipOn: { borderColor: "var(--brand)", background: "var(--brand-soft)", color: "var(--brand)" },
+  mesBox: { border: "1px solid var(--line-soft)", borderRadius: 16, padding: "4px 14px 2px", marginBottom: 12 },
+  mesHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 0", fontSize: 15 },
+  check: { width: 20, height: 20, accentColor: "var(--brand)", flexShrink: 0, cursor: "pointer" },
   feedbackCard: { display: "flex", alignItems: "center", gap: 12, width: "100%", background: "var(--surface)", border: "1.5px dashed var(--brand)", borderRadius: 18, padding: "16px 14px", margin: "6px 0 18px", cursor: "pointer", boxShadow: "0 4px 14px rgba(224,104,122,0.10)" },
   feedbackCardIcon: { width: 46, height: 46, borderRadius: 14, background: "var(--brand-soft)", color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   avisoOk: { display: "flex", gap: 8, background: "var(--ok-soft, #e3f4ea)", color: "var(--ok, #1f8f55)", borderRadius: 14, padding: "12px 14px", fontSize: 14, lineHeight: 1.45, fontWeight: 600, marginBottom: 14 },

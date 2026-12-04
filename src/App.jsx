@@ -5796,7 +5796,7 @@ function AvisosPagamento({ avisos, onResolver }) {
                   {a.customer_name} <span style={{ color: "var(--gold)", fontWeight: 800 }}>· {brl(a.amount)}</span>
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                  {a.origem === "compra" ? "Pagou no Pix na hora da compra" : "Avisou que pagou a conta do extrato"} · {d.toLocaleDateString("pt-BR")} às {d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {(a.sale_ids || []).length} compra(s) · {formatPhone(a.customer_phone)}
+                  {a.origem === "compra" ? "Pagou no Pix na hora da compra" : "Avisou que pagou pelo extrato"} · {d.toLocaleDateString("pt-BR")} às {d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {(a.sale_ids || []).length} compra(s) · {formatPhone(a.customer_phone)}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>

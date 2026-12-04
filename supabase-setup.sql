@@ -95,3 +95,7 @@ grant execute on function public.qr_pix_config() to anon, authenticated;
 -- Aviso "Já paguei" no extrato do QR: tabela public.payment_notices e função public.qr_avisar_pagamento
 -- (marca as compras em aberto como Pix aguardando e cria o aviso para conferir no CRM).
 -- Aplicado pela migration "avisos_pagamento_extrato".
+
+-- Extrato por mês / pagamento parcial: qr_meu_extrato devolve o id de cada compra e
+-- qr_avisar_pagamento(customer, phone, valor, sale_ids[]) aceita só as compras escolhidas.
+-- Aplicado pela migration "extrato_por_mes_pagamento_parcial".
