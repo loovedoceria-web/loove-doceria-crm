@@ -142,6 +142,137 @@ function PixPagamento({ cfg, valor, onErro, onJaPaguei, avisando }) {
   );
 }
 
+async function pixApi(body) {
+  const { data, error } = await supabase.functions.invoke("pix", { body });
+  if (error || !data) throw new Error("pix_indisponivel");
+  return data;
+}
+
+// Pix pelo Mercado Pago: código só desta cobrança e baixa automática quando o cliente paga.
+// Se o Mercado Pago não responder, cai no Pix estático de antes (com "Já paguei").
+function PixAuto({ cliente, saleIds, valor, cfg, auto, onPago, onErro, onJaPaguei, avisando }) {
+  const [estado, setEstado] = useState(auto ? "gerando" : "inicio"); // inicio | gerando | aguardando | pago | expirado | falhou
+  const [pix, setPix] = useState(null);
+  const [qrImg, setQrImg] = useState("");
+  const [copiado, setCopiado] = useState(false);
+  const chave = [...(saleIds || [])].sort().join(",") + "|" + valor;
+
+  async function gerar() {
+    setEstado("gerando");
+    try {
+      const r = await pixApi({ acao: "criar", customer_id: cliente.id, phone: cliente.phone, sale_ids: saleIds, valor });
+      if (!r.ok || !r.qr_code) {
+        if (r.erro && ERROS[r.erro]) onErro && onErro(ERROS[r.erro]);
+        setEstado("falhou");
+        return;
+      }
+      setPix(r);
+      setEstado("aguardando");
+    } catch {
+      setEstado("falhou");
+    }
+  }
+
+  // escolheu outras compras: começa de novo
+  useEffect(() => {
+    setPix(null);
+    setCopiado(false);
+    if (auto && saleIds && saleIds.length) gerar();
+    else setEstado("inicio");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+
+  // QR: usa a imagem do Mercado Pago; se não vier, desenha a partir do código
+  useEffect(() => {
+    if (!pix) return setQrImg("");
+    if (pix.qr_base64) return setQrImg(`data:image/png;base64,${pix.qr_base64}`);
+    QRCode.toDataURL(pix.qr_code, { width: 440, margin: 1 }).then(setQrImg).catch(() => setQrImg(""));
+  }, [pix]);
+
+  // confere a cada 5 segundos se o pagamento caiu (por até 30 minutos)
+  useEffect(() => {
+    if (estado !== "aguardando" || !pix) return;
+    let vivo = true;
+    const inicio = Date.now();
+    const t = setInterval(async () => {
+      if (Date.now() - inicio > 30 * 60 * 1000) return clearInterval(t);
+      try {
+        const r = await pixApi({ acao: "consultar", charge_id: pix.charge_id, customer_id: cliente.id, phone: cliente.phone });
+        if (!vivo) return;
+        if (r.ok && r.status === "pago") {
+          clearInterval(t);
+          setEstado("pago");
+          onPago && onPago(valor);
+        } else if (r.ok && (r.status === "expirado" || r.status === "cancelado")) {
+          clearInterval(t);
+          setEstado("expirado");
+        }
+      } catch {
+        /* sem conexão agora: tenta de novo no próximo ciclo */
+      }
+    }, 5000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado, pix]);
+
+  async function copiar() {
+    const ok = await copyText(pix.qr_code);
+    if (ok) {
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 4000);
+    } else onErro && onErro("Não deu para copiar automaticamente. Use o QR Code no app do banco.");
+  }
+
+  if (!valor || valor <= 0) return null;
+  if (estado === "falhou") {
+    return cfg ? <PixPagamento cfg={cfg} valor={valor} onErro={onErro} onJaPaguei={onJaPaguei} avisando={avisando} /> : null;
+  }
+  if (estado === "pago") {
+    return (
+      <div style={{ ...S.pixBox, borderColor: "var(--ok)" }}>
+        <div style={{ ...S.successIcon, margin: "0 auto 10px" }}><Check size={30} strokeWidth={3} /></div>
+        <div style={{ fontWeight: 800, fontSize: 17 }}>Pagamento confirmado! 💕</div>
+        <div style={{ fontSize: 13.5, color: "var(--muted)", marginTop: 4 }}>Recebemos seu Pix de <b>{brl(valor)}</b>. Obrigado!</div>
+      </div>
+    );
+  }
+  return (
+    <div style={S.pixBox}>
+      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 2 }}>Pagar com Pix · {brl(valor)}</div>
+      {estado === "inicio" && (
+        <button style={{ ...S.primary, marginTop: 10 }} onClick={gerar}><QrCode size={18} /> Gerar Pix de {brl(valor)}</button>
+      )}
+      {estado === "gerando" && (
+        <div style={{ padding: "18px 0", color: "var(--muted)", fontSize: 14 }}><Loader2 size={20} className="spin" /> Gerando seu Pix...</div>
+      )}
+      {estado === "expirado" && (
+        <>
+          <div style={{ fontSize: 13.5, color: "var(--muted)", margin: "8px 0 12px" }}>Esse código Pix venceu. Gere um novo para pagar.</div>
+          <button style={S.primary} onClick={gerar}><QrCode size={18} /> Gerar novo Pix</button>
+        </>
+      )}
+      {estado === "aguardando" && pix && (
+        <>
+          <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12, lineHeight: 1.45 }}>
+            Toque em <b>Copiar código Pix</b> e cole no app do seu banco, em <b>Pix copia e cola</b>. O valor já vai preenchido.
+          </div>
+          <button style={{ ...S.primary, ...(copiado ? { background: "var(--ok)" } : {}) }} onClick={copiar}>
+            {copiado ? <><Check size={18} /> Código copiado!</> : <><Copy size={18} /> Copiar código Pix</>}
+          </button>
+          {qrImg && <img src={qrImg} alt="QR Code do Pix" style={{ ...S.pixQr, marginTop: 14 }} />}
+          <div style={S.pixCode}>{pix.qr_code}</div>
+          <div style={{ fontSize: 12.5, color: "var(--ink-2)", marginTop: 12, lineHeight: 1.45, display: "flex", gap: 8, alignItems: "center", justifyContent: "center" }}>
+            <Loader2 size={15} className="spin" /> Assim que você pagar, a confirmação aparece aqui sozinha.
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Pedido() {
   const [cliente, setCliente] = useState(() => loadCliente());
   const [step, setStep] = useState(() => (loadCliente() ? "produtos" : "telefone"));
@@ -347,6 +478,18 @@ export default function Pedido() {
       setErro(err.message);
     }
     setLoading(false);
+  }
+
+  async function atualizarExtrato() {
+    try {
+      const ex = await rpc("qr_meu_extrato", { p_customer_id: cliente.id, p_phone: cliente.phone });
+      if (ex && ex.ok) {
+        setExtrato(ex);
+        setSel(null);
+      }
+    } catch {
+      /* fica como está */
+    }
   }
 
   async function avisarPagamento() {
@@ -578,7 +721,11 @@ export default function Pedido() {
             </div>
             {resultado.forma === "pix" && pixCfg && (
               <div style={{ textAlign: "left" }}>
-                <PixPagamento cfg={pixCfg} valor={pixAgora} onErro={setErro} />
+                {resultado.sale_ids && resultado.sale_ids.length ? (
+                  <PixAuto cliente={cliente} saleIds={resultado.sale_ids} valor={pixAgora} cfg={pixCfg} auto onErro={setErro} />
+                ) : (
+                  <PixPagamento cfg={pixCfg} valor={pixAgora} onErro={setErro} />
+                )}
               </div>
             )}
             <div style={{ fontSize: 14, color: "var(--ink-2)", marginBottom: 16 }}>
@@ -744,7 +891,16 @@ export default function Pedido() {
               <div style={{ ...S.pixWait, marginTop: 4 }}>Marque o que você quer pagar para gerar o Pix.</div>
             )}
             {pixCfg && valorEscolhido > 0 && (
-              <PixPagamento cfg={pixCfg} valor={valorEscolhido} onErro={setErro} onJaPaguei={() => setConfirmPago(true)} avisando={loading} />
+              <PixAuto
+                cliente={cliente}
+                saleIds={escolhidos.map((r) => r.id)}
+                valor={valorEscolhido}
+                cfg={pixCfg}
+                onErro={setErro}
+                onJaPaguei={() => setConfirmPago(true)}
+                avisando={loading}
+                onPago={() => setTimeout(atualizarExtrato, 3500)}
+              />
             )}
           </div>
         )}
