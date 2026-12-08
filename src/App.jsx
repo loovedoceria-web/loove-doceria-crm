@@ -261,7 +261,8 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
-  const [avisosPix, setAvisosPix] = useState([]); // clientes que avisaram "Já paguei" no extrato do QR
+  const [avisosPix, setAvisosPix] = useState([]);
+  const [pixSaude, setPixSaude] = useState(null); // falhas recentes do Pix automático (Mercado Pago) // clientes que avisaram "Já paguei" no extrato do QR
   const [dataLoading, setDataLoading] = useState(false);
 
   // Configuração do Dia de Início do Ciclo (Persistente no localStorage)
@@ -387,6 +388,13 @@ export default function App() {
           .eq("status", "pendente")
           .order("created_at", { ascending: false })
           .then(({ data }) => setAvisosPix(data || []));
+        supabase
+          .from("pix_charges")
+          .select("status, raw_status, created_at")
+          .gte("created_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString())
+          .order("created_at", { ascending: false })
+          .limit(200)
+          .then(({ data }) => setPixSaude(data || []));
         supabase
           .from("feedback")
           .select("id", { count: "exact", head: true })
@@ -998,7 +1006,10 @@ export default function App() {
         ) : (
           <div key={view} className="page-enter">
             {["dashboard", "empresa", "clientes"].includes(view) && (
-              <AvisosPagamento avisos={avisosPix} onResolver={resolverAvisoPix} />
+              <>
+                <PixAlerta cobrancas={pixSaude} />
+                <AvisosPagamento avisos={avisosPix} onResolver={resolverAvisoPix} />
+              </>
             )}
             {view === "dashboard" && (
               <Dashboard
@@ -4940,7 +4951,7 @@ function VendasEmpresa({
                                   {isItemPaid ? <CheckCircle2 size={16} /> : <Clock size={16} />}
                                 </button>
                                 <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {formatDatePt(s.date)} — <span style={{ color: "var(--ink)", fontWeight: 500 }}>{productLabel}</span> — <b style={{ color: isItemPaid ? "var(--ok)" : "var(--ink)" }}>{brl(s.total)}</b>{s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} />}
+                                  {formatDatePt(s.date)} — <span style={{ color: "var(--ink)", fontWeight: 500 }}>{productLabel}</span> — <b style={{ color: isItemPaid ? "var(--ok)" : "var(--ink)" }}>{brl(s.total)}</b>{s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} auto={s.paid_via === "mercado_pago"} />}
                                 </span>
                               </div>
 
@@ -5031,7 +5042,7 @@ function VendasEmpresa({
                         }}>
                           {isPaid ? "Pago" : "Pendente"}
                         </span>
-                        {s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} />}
+                        {s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} auto={s.paid_via === "mercado_pago"} />}
                       </div>
                       <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
                         {itemQty > 1 ? `${itemQty}x ` : ""}{product}
@@ -5767,6 +5778,29 @@ function Documentos({ documents, expenses, onAdd, onRemove, requestDelete }) {
 
 
 // ─── AVISOS DE PAGAMENTO ("Já paguei" no extrato do QR) ─────────────────────────
+// Faixa de alerta: o Pix automático (Mercado Pago) falhou e os clientes estão caindo no Pix antigo
+function motivoPix(raw = "") {
+  const r = String(raw);
+  if (/MP_ACCESS_TOKEN/.test(r)) return "o token do Mercado Pago não está configurado no Supabase";
+  if (/ 401|unauthorized|invalid_token/i.test(r)) return "o token do Mercado Pago está inválido ou vencido (troque o MP_ACCESS_TOKEN no Supabase)";
+  if (/ 402|processing_error|failed/i.test(r)) return "o Mercado Pago recusou gerar o Pix (confira se a conta está ativa e com chave Pix cadastrada)";
+  if (/ 403/.test(r)) return "a conta do Mercado Pago bloqueou o acesso (confira a conta e as credenciais de produção)";
+  return "o Mercado Pago não respondeu";
+}
+
+function PixAlerta({ cobrancas }) {
+  if (!cobrancas || cobrancas.length === 0) return null;
+  const ultima = cobrancas[0];
+  if (ultima.status !== "erro") return null; // a tentativa mais recente funcionou: tudo certo
+  const falhas = cobrancas.filter((c) => c.status === "erro").length;
+  return (
+    <div style={{ background: "#fdecec", border: "1.5px solid #e5a3a3", color: "#8a2323", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 14, lineHeight: 1.45 }}>
+      <b>⚠️ Pix automático com problema.</b> Falhou {falhas} {falhas === 1 ? "vez" : "vezes"} nas últimas 24h ({new Date(ultima.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} foi a última). Motivo provável: {motivoPix(ultima.raw_status)}.
+      <div style={{ marginTop: 4 }}>Enquanto isso, os clientes estão pagando pelo <b>Pix antigo (conta da Stone)</b>: confira os avisos de "Já paguei" no banco. Esta faixa some sozinha quando o Pix automático voltar a funcionar.</div>
+    </div>
+  );
+}
+
 function AvisosPagamento({ avisos, onResolver }) {
   const [ocupado, setOcupado] = useState(null);
   if (!avisos.length) return null;
@@ -6061,7 +6095,14 @@ function ListRow({ title, subtitle, value, valueColor, onEdit, onDelete, icon })
   );
 }
 
-function PixBadge({ paid }) {
+function PixBadge({ paid, auto }) {
+  if (paid && auto) {
+    return (
+      <span title="Pago pelo Pix automático: o dinheiro caiu na conta do Mercado Pago" style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, letterSpacing: "0.4px", padding: "2px 6px", borderRadius: 6, background: "#e8f0fe", color: "#2a56c6", verticalAlign: "middle" }}>
+        PIX MERCADO PAGO
+      </span>
+    );
+  }
   return (
     <span title={paid ? "Cliente pagou via Pix pelo QR" : "Cliente escolheu pagar agora via Pix: confira no banco e marque como pago"} style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, letterSpacing: "0.4px", padding: "2px 6px", borderRadius: 6, background: paid ? "var(--ok-soft, #e3f4ea)" : "var(--gold-soft)", color: paid ? "var(--ok)" : "var(--gold)", verticalAlign: "middle" }}>
       {paid ? "PIX" : "PIX? CONFERIR"}
