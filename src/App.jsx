@@ -50,6 +50,7 @@ import {
   Unlink,
   Check,
   MessageSquareHeart,
+  Bell,
   Lightbulb,
   MailOpen,
   Image as ImageIcon,
@@ -263,6 +264,7 @@ export default function App() {
   const [customers, setCustomers] = useState([]);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
   const [avisosPix, setAvisosPix] = useState([]);
+  const [pagamentosQr, setPagamentosQr] = useState([]); // sino: quem pagou a continha pelo QR (Pix confirmado)
   const [pixSaude, setPixSaude] = useState(null); // falhas recentes do Pix automático (Mercado Pago) // clientes que avisaram "Já paguei" no extrato do QR
   const [dataLoading, setDataLoading] = useState(false);
 
@@ -397,6 +399,12 @@ export default function App() {
           .limit(200)
           .then(({ data }) => setPixSaude(data || []));
         supabase
+          .from("payment_alerts")
+          .select("*")
+          .order("paid_at", { ascending: false })
+          .limit(60)
+          .then(({ data }) => setPagamentosQr(data || []));
+        supabase
           .from("feedback")
           .select("id", { count: "exact", head: true })
           .eq("read", false)
@@ -451,6 +459,15 @@ export default function App() {
         const quem = (f.customer_name || "Cliente").split(" ")[0];
         addToast(f.kind === "avaliacao" ? `Nova avaliação de ${quem}: ${"★".repeat(f.rating || 0)}` : `Nova sugestão de ${quem}`);
       })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "payment_alerts" }, (payload) => {
+        const n = payload.new;
+        if (!n || !n.id) return;
+        setPagamentosQr((prev) => (prev.some((x) => x.id === n.id) ? prev : [n, ...prev]));
+        const ids = new Set(n.sale_ids || []);
+        if (ids.size) setSales((prev) => prev.map((s) => (ids.has(s.id) ? { ...s, status: "Pago", pay_choice: "pix" } : s)));
+        setAvisosPix((prev) => prev.filter((a) => !(a.sale_ids || []).some((id) => ids.has(id))));
+        addToast(`🔔 ${(n.customer_name || "Cliente").split(" ")[0]} pagou ${brl(n.amount)} da continha pelo QR!`);
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "customers" }, (payload) => {
         const c = payload.new;
         if (c && c.id) setCustomers((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR"))));
@@ -475,6 +492,15 @@ export default function App() {
       .eq("id", aviso.id);
     if (error) return addToast("Erro ao fechar o aviso: " + error.message, "error");
     setAvisosPix((prev) => prev.filter((x) => x.id !== aviso.id));
+  }
+
+  // Sino: marcar notificações de pagamento como lidas
+  async function marcarPagamentosLidos(ids) {
+    if (!ids.length) return;
+    const set = new Set(ids);
+    setPagamentosQr((prev) => prev.map((x) => (set.has(x.id) ? { ...x, read: true } : x)));
+    const { error } = await supabase.from("payment_alerts").update({ read: true }).in("id", ids);
+    if (error) addToast("Erro ao marcar como lida: " + error.message, "error");
   }
 
   async function saveCustomer(id, payload) {
@@ -978,6 +1004,8 @@ export default function App() {
           <img src="/logo.png" alt="Loove" style={{ width: 34, height: 34, borderRadius: 10, objectFit: "cover" }} />
           <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "var(--ink)" }}>Loove Doceria</div>
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <SinoPagamentos itens={pagamentosQr} onLer={marcarPagamentosLidos} onAbrirClientes={() => navigate("clientes")} />
         <button
           onClick={() => setMobileMenuOpen(true)}
           aria-label="Abrir menu"
@@ -985,6 +1013,7 @@ export default function App() {
         >
           <Menu size={20} />
         </button>
+        </div>
       </div>
       <div className={`sidebar-backdrop ${mobileMenuOpen ? "is-open" : ""}`} onClick={() => setMobileMenuOpen(false)} />
 
@@ -1002,6 +1031,9 @@ export default function App() {
       />
 
       <div style={mainContentStyle} className="app-main">
+        <div className="sino-desktop">
+          <SinoPagamentos itens={pagamentosQr} onLer={marcarPagamentosLidos} onAbrirClientes={() => navigate("clientes")} />
+        </div>
         {dataLoading ? (
           <SkeletonGrid />
         ) : (
@@ -5930,6 +5962,106 @@ function PixAlerta({ cobrancas }) {
     <div style={{ background: "#fdecec", border: "1.5px solid #e5a3a3", color: "#8a2323", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 14, lineHeight: 1.45 }}>
       <b>⚠️ Pix automático com problema.</b> Falhou {falhas} {falhas === 1 ? "vez" : "vezes"} nas últimas 24h ({new Date(ultima.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} foi a última). Motivo provável: {motivoPix(ultima.raw_status)}.
       <div style={{ marginTop: 4 }}>Enquanto isso, os clientes estão pagando pelo <b>Pix antigo (conta da Stone)</b>: confira os avisos de "Já paguei" no banco. Esta faixa some sozinha quando o Pix automático voltar a funcionar.</div>
+    </div>
+  );
+}
+
+// Sino de notificações: só aparece quem pagou a continha pelo QR (Pix confirmado automaticamente).
+function SinoPagamentos({ itens, onLer, onAbrirClientes }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef(null);
+  const naoLidas = itens.filter((x) => !x.read);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e) => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
+    const esc = (e) => { if (e.key === "Escape") setAberto(false); };
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("touchstart", fora);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("touchstart", fora);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [aberto]);
+
+  function quando(iso) {
+    const d = new Date(iso);
+    const min = Math.round((Date.now() - d.getTime()) / 60000);
+    if (min < 1) return "agora";
+    if (min < 60) return `há ${min} min`;
+    const hoje = new Date();
+    const ontem = new Date(); ontem.setDate(hoje.getDate() - 1);
+    const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === hoje.toDateString()) return `hoje às ${hora}`;
+    if (d.toDateString() === ontem.toDateString()) return `ontem às ${hora}`;
+    return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${hora}`;
+  }
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        onClick={() => setAberto((v) => !v)}
+        aria-label={naoLidas.length ? `${naoLidas.length} pagamento(s) novo(s)` : "Notificações de pagamento"}
+        title="Pagamentos de continha pelo QR"
+        className={naoLidas.length ? "sino-btn sino-tem" : "sino-btn"}
+        style={{ position: "relative", background: naoLidas.length ? "var(--brand)" : "var(--brand-soft)", color: naoLidas.length ? "#fff" : "var(--brand)", border: "none", borderRadius: 12, width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", boxShadow: naoLidas.length ? "0 6px 16px -6px rgba(201,92,112,0.7)" : "none" }}
+      >
+        <Bell size={19} />
+        {naoLidas.length > 0 && (
+          <span style={{ position: "absolute", top: -5, right: -5, minWidth: 19, height: 19, padding: "0 5px", borderRadius: 10, background: "var(--ok)", color: "#fff", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff", boxSizing: "border-box" }}>
+            {naoLidas.length > 9 ? "9+" : naoLidas.length}
+          </span>
+        )}
+      </button>
+
+      {aberto && (
+        <div className="sino-painel" style={{ position: "absolute", top: 48, right: 0, width: 350, maxWidth: "calc(100vw - 24px)", background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 18, boxShadow: "var(--shadow-md)", zIndex: 300, overflow: "hidden" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "14px 16px 10px", borderBottom: "1px solid var(--line-soft)" }}>
+            <div>
+              <div style={{ fontWeight: 800, color: "var(--ink)", fontSize: 15 }}>Pagamentos pelo QR</div>
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>Continhas pagas no Pix, com baixa automática</div>
+            </div>
+            {naoLidas.length > 0 && (
+              <button onClick={() => onLer(naoLidas.map((x) => x.id))} style={{ border: "none", background: "transparent", color: "var(--brand)", fontSize: 12.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                Marcar todas
+              </button>
+            )}
+          </div>
+          <div style={{ maxHeight: 380, overflowY: "auto" }}>
+            {itens.length === 0 ? (
+              <div style={{ padding: "28px 18px", textAlign: "center", color: "var(--muted)", fontSize: 13.5 }}>
+                Nenhum pagamento ainda. Quando alguém pagar a continha pelo QR, aparece aqui na hora.
+              </div>
+            ) : (
+              itens.map((n) => (
+                <button
+                  key={n.id}
+                  onClick={() => { if (!n.read) onLer([n.id]); }}
+                  style={{ display: "flex", gap: 12, alignItems: "flex-start", width: "100%", textAlign: "left", border: "none", borderBottom: "1px solid var(--line-soft)", background: n.read ? "transparent" : "var(--brand-soft)", padding: "12px 16px", cursor: n.read ? "default" : "pointer", font: "inherit" }}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: 12, background: "#e6f5ef", color: "var(--ok)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <Banknote size={18} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.35 }}>
+                      <b>{n.customer_name || "Cliente"}</b> pagou <b style={{ color: "var(--ok)" }}>{brl(n.amount)}</b>
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                      {quando(n.paid_at)} · {(n.sale_ids || []).length} compra(s) · Pix confirmado
+                    </div>
+                  </div>
+                  {!n.read && <span style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--brand)", marginTop: 6, flexShrink: 0 }} />}
+                </button>
+              ))
+            )}
+          </div>
+          <button onClick={() => { setAberto(false); onAbrirClientes(); }} style={{ width: "100%", border: "none", background: "transparent", color: "var(--brand)", fontWeight: 700, fontSize: 13, padding: "11px 0", cursor: "pointer" }}>
+            Ver Clientes & QR
+          </button>
+        </div>
+      )}
     </div>
   );
 }

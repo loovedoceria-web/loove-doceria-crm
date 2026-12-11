@@ -81,6 +81,15 @@ input:focus, select:focus, textarea:focus {
 
 /* Cabeçalho mobile (escondido no computador) */
 .mobile-topbar { display: none; }
+/* Sino de pagamentos (no computador fica no canto de cima, à direita) */
+.sino-desktop { display: flex; justify-content: flex-end; margin: -18px 0 10px; position: relative; z-index: 120; }
+.sino-tem { animation: sinoBalanca 2.4s ease-in-out infinite; }
+@keyframes sinoBalanca {
+  0%, 88%, 100% { transform: rotate(0); }
+  91% { transform: rotate(-12deg); }
+  94% { transform: rotate(10deg); }
+  97% { transform: rotate(-6deg); }
+}
 .sidebar-backdrop { display: none; }
 
 @keyframes slideIn {
@@ -102,6 +111,8 @@ input:focus, select:focus, textarea:focus {
 
 /* ───────────── Celular ───────────── */
 @media (max-width: 860px) {
+  .sino-desktop { display: none; }
+  .mobile-topbar .sino-painel { position: fixed !important; top: 64px !important; left: 12px; right: 12px !important; width: auto !important; }
   .mobile-topbar {
     display: flex;
     position: sticky;

@@ -15,6 +15,10 @@ Deno.serve(async (req) => {
       });
       if (error) throw error;
       if (!prep?.ok) return json(prep);
+      // origem: "compra" (Pagar agora) ou "extrato" (pagando a continha) — só a continha vira notificação no CRM
+      if (b.origem === "compra" || b.origem === "extrato") {
+        await sb.from("pix_charges").update({ origem: b.origem }).eq("id", prep.charge_id).eq("status", "pendente");
+      }
       if (prep.reaproveitada) {
         return json({ ok: true, charge_id: prep.charge_id, valor: prep.amount, qr_code: prep.qr_code, qr_base64: prep.qr_base64 });
       }

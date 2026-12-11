@@ -150,7 +150,7 @@ async function pixApi(body) {
 
 // Pix pelo Mercado Pago: código só desta cobrança e baixa automática quando o cliente paga.
 // Se o Mercado Pago não responder, cai no Pix estático de antes (com "Já paguei").
-function PixAuto({ cliente, saleIds, valor, cfg, auto, onPago, onErro, onJaPaguei, avisando }) {
+function PixAuto({ cliente, saleIds, valor, cfg, auto, origem = "extrato", onPago, onErro, onJaPaguei, avisando }) {
   const [estado, setEstado] = useState(auto ? "gerando" : "inicio"); // inicio | gerando | aguardando | pago | expirado | falhou
   const [pix, setPix] = useState(null);
   const [qrImg, setQrImg] = useState("");
@@ -160,7 +160,7 @@ function PixAuto({ cliente, saleIds, valor, cfg, auto, onPago, onErro, onJaPague
   async function gerar() {
     setEstado("gerando");
     try {
-      const r = await pixApi({ acao: "criar", customer_id: cliente.id, phone: cliente.phone, sale_ids: saleIds, valor });
+      const r = await pixApi({ acao: "criar", customer_id: cliente.id, phone: cliente.phone, sale_ids: saleIds, valor, origem });
       if (!r.ok || !r.qr_code) {
         if (r.erro && ERROS[r.erro]) onErro && onErro(ERROS[r.erro]);
         setEstado("falhou");
@@ -722,7 +722,7 @@ export default function Pedido() {
             {resultado.forma === "pix" && pixCfg && (
               <div style={{ textAlign: "left" }}>
                 {resultado.sale_ids && resultado.sale_ids.length ? (
-                  <PixAuto cliente={cliente} saleIds={resultado.sale_ids} valor={pixAgora} cfg={pixCfg} auto onErro={setErro} />
+                  <PixAuto cliente={cliente} saleIds={resultado.sale_ids} valor={pixAgora} cfg={pixCfg} auto origem="compra" onErro={setErro} />
                 ) : (
                   <PixPagamento cfg={pixCfg} valor={pixAgora} onErro={setErro} />
                 )}
