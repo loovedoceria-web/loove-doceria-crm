@@ -4383,13 +4383,12 @@ function VendasEmpresa({
     }
 
     const { startDate, endDate } = getCycleBounds(selectedCycle, cycleStartDay);
-    const total = devedores.reduce((acc, i) => acc + i.pendingSum, 0);
 
     const W = 1080;
     const pad = 64;
     const headerH = 250;
     const rowH = 76;
-    const footerH = 170;
+    const footerH = 80;
     const H = headerH + devedores.length * rowH + footerH;
 
     const canvas = document.createElement("canvas");
@@ -4444,25 +4443,11 @@ function VendasEmpresa({
       y += rowH;
     });
 
-    // Total
     y += 30;
-    ctx.strokeStyle = HEX.brandSoft;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(pad, y);
-    ctx.lineTo(W - pad, y);
-    ctx.stroke();
-
-    const totalTxt = brl(total);
-    ctx.font = font(800, 40);
-    ctx.fillStyle = HEX.ink;
-    ctx.fillText("Total em aberto", pad, y + 70);
-    ctx.fillStyle = HEX.brand;
-    ctx.fillText(totalTxt, W - pad - ctx.measureText(totalTxt).width, y + 70);
 
     ctx.fillStyle = HEX.muted;
     ctx.font = font(400, 22);
-    ctx.fillText(`Gerado em ${new Date().toLocaleDateString("pt-BR")}`, pad, y + 120);
+    ctx.fillText(`Gerado em ${new Date().toLocaleDateString("pt-BR")}`, pad, y + 20);
 
     const nomeArquivo = `devedores-${selectedCycle}.png`;
     canvas.toBlob(async (blob) => {
