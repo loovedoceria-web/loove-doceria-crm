@@ -52,6 +52,7 @@ import {
   MessageSquareHeart,
   Lightbulb,
   MailOpen,
+  Image as ImageIcon,
   Mail as MailClosed,
 } from "lucide-react";
 import {
@@ -4368,6 +4369,127 @@ function VendasEmpresa({
     doc.save(`vendas-empresa-${selectedCycle}-${sulfixoArquivo}.pdf`);
   }
 
+  // Print (imagem PNG) dos devedores do ciclo, em ordem alfabética
+  function gerarPrintDevedores() {
+    setExportMenuOpen(false);
+
+    const devedores = resumoMes
+      .filter((item) => item.pendingSum > 0)
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+
+    if (devedores.length === 0) {
+      alert("Ninguém com valor pendente neste ciclo.");
+      return;
+    }
+
+    const { startDate, endDate } = getCycleBounds(selectedCycle, cycleStartDay);
+    const total = devedores.reduce((acc, i) => acc + i.pendingSum, 0);
+
+    const W = 1080;
+    const pad = 64;
+    const headerH = 250;
+    const rowH = 76;
+    const footerH = 170;
+    const H = headerH + devedores.length * rowH + footerH;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    const font = (peso, tam) => `${peso} ${tam}px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+
+    // Fundo e cabeçalho
+    ctx.fillStyle = "#fdf6f6";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = HEX.brand;
+    ctx.fillRect(0, 0, W, 12);
+
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = HEX.brand;
+    ctx.font = font(800, 52);
+    ctx.fillText("Loove Doceria", pad, 100);
+
+    ctx.fillStyle = HEX.ink;
+    ctx.font = font(700, 34);
+    ctx.fillText(`Valores em aberto · ${formatCycleLabel(selectedCycle)}`, pad, 156);
+
+    ctx.fillStyle = HEX.muted;
+    ctx.font = font(400, 26);
+    ctx.fillText(`Período: ${formatDatePt(startDate)} a ${formatDatePt(endDate)} · ${devedores.length} pessoa(s)`, pad, 200);
+
+    // Linhas
+    let y = headerH;
+    devedores.forEach((d, i) => {
+      ctx.fillStyle = i % 2 === 0 ? "#ffffff" : "#fbeff1";
+      ctx.fillRect(pad - 20, y, W - 2 * (pad - 20), rowH);
+
+      const valor = brl(d.pendingSum);
+      ctx.font = font(700, 32);
+      const valorW = ctx.measureText(valor).width;
+
+      ctx.font = font(500, 32);
+      ctx.fillStyle = HEX.ink;
+      let nome = `${i + 1}. ${d.name}`;
+      const maxNome = W - 2 * pad - valorW - 40;
+      if (ctx.measureText(nome).width > maxNome) {
+        while (nome.length > 1 && ctx.measureText(nome + "…").width > maxNome) nome = nome.slice(0, -1);
+        nome += "…";
+      }
+      ctx.fillText(nome, pad, y + 50);
+
+      ctx.font = font(700, 32);
+      ctx.fillStyle = HEX.brand;
+      ctx.fillText(valor, W - pad - valorW, y + 50);
+
+      y += rowH;
+    });
+
+    // Total
+    y += 30;
+    ctx.strokeStyle = HEX.brandSoft;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(W - pad, y);
+    ctx.stroke();
+
+    const totalTxt = brl(total);
+    ctx.font = font(800, 40);
+    ctx.fillStyle = HEX.ink;
+    ctx.fillText("Total em aberto", pad, y + 70);
+    ctx.fillStyle = HEX.brand;
+    ctx.fillText(totalTxt, W - pad - ctx.measureText(totalTxt).width, y + 70);
+
+    ctx.fillStyle = HEX.muted;
+    ctx.font = font(400, 22);
+    ctx.fillText(`Gerado em ${new Date().toLocaleDateString("pt-BR")}`, pad, y + 120);
+
+    const nomeArquivo = `devedores-${selectedCycle}.png`;
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        alert("Não foi possível gerar a imagem.");
+        return;
+      }
+      const file = new File([blob], nomeArquivo, { type: "image/png" });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "Devedores do mês" });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nomeArquivo;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }, "image/png");
+  }
+
   function gerarPDFIndividual(item) {
     const doc = new jsPDF();
     const { startDate, endDate } = getCycleBounds(selectedCycle, cycleStartDay);
@@ -4719,7 +4841,7 @@ function VendasEmpresa({
                       gap: 8,
                     }}
                   >
-                    Exportar PDF
+                    Exportar PDF / Print
                     <ChevronDown size={14} />
                   </button>
 
@@ -4812,6 +4934,32 @@ function VendasEmpresa({
                       >
                         <CheckCircle2 size={15} color="var(--ok)" />
                         <span>Apenas Pagos</span>
+                      </button>
+
+                      <div style={{ height: 1, background: "var(--line)", margin: "4px 6px" }} />
+
+                      <button
+                        onClick={gerarPrintDevedores}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "9px 12px",
+                          borderRadius: 8,
+                          border: "none",
+                          background: "transparent",
+                          color: "var(--brand)",
+                          fontSize: 13,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          textAlign: "left",
+                          width: "100%",
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = "var(--brand-soft)"}
+                        onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+                      >
+                        <ImageIcon size={15} color="var(--brand)" />
+                        <span>Print dos devedores (A–Z)</span>
                       </button>
                     </div>
                   )}
