@@ -323,6 +323,24 @@ export default function App() {
     return true;
   }
 
+  async function removeCustomer(id) {
+    if (!session) return;
+    const { data, error } = await supabase.from("customers").delete().eq("id", id).select("id");
+    if (error) {
+      const msg = error.code === "23503"
+        ? "esse cliente ainda tem registros ligados a ele (compras, avisos de Pix ou avaliações)."
+        : error.message;
+      addToast("Não deu para excluir: " + msg, "error");
+      return;
+    }
+    if (!data || data.length === 0) {
+      addToast("O banco não permitiu excluir este cliente (falta permissão de exclusão na tabela customers).", "error");
+      return;
+    }
+    setCustomers((prev) => prev.filter((c) => c.id !== id));
+    addToast("Cliente excluído.");
+  }
+
   async function addProduct(product) {
     if (!session) return false;
     const { data, error } = await supabase.from("products").insert(product).select().single();
@@ -932,6 +950,8 @@ export default function App() {
                 sales={sales}
                 cycleStartDay={cycleStartDay}
                 onSave={saveCustomer}
+                onDelete={removeCustomer}
+                requestDelete={requestDelete}
                 onBulkUpdate={bulkUpdateSales}
                 setView={navigate}
               />

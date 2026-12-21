@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Link2,
   Unlink,
+  Trash2,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "../supabaseClient";
@@ -33,7 +34,7 @@ import {
 // ─── MÓDULO: CLIENTES & QR CODE ───────────────────────────────────────────────
 export const PUBLIC_SITE_URL = "https://loove-doceria-crm.vercel.app";
 
-export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSave, onBulkUpdate, setView }) {
+export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSave, onDelete, requestDelete, onBulkUpdate, setView }) {
   const [search, setSearch] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [editing, setEditing] = useState(null); // null fechado | {} novo | cliente
@@ -151,6 +152,18 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
       active: form.active,
     });
     if (ok) setEditing(null);
+  }
+
+  function excluir(c) {
+    const compras = sales.filter((s) => s.customer_id === c.id).length;
+    if (compras > 0) {
+      alert(
+        `${c.full_name} tem ${compras} compra(s) ligada(s) ao cadastro, então não dá para excluir sem perder o histórico.\n\n` +
+          "Se o problema é só o número errado, clique no lápis (Editar cliente) e corrija o WhatsApp: as compras continuam com ela."
+      );
+      return;
+    }
+    requestDelete(`${c.full_name} · ${formatPhone(c.phone)}`, () => onDelete(c.id), "Excluir cliente");
   }
 
   function whatsappLink(c) {
@@ -425,6 +438,7 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
                     </div>
                     <button onClick={() => setVinculando(c)} style={iconBtnStyle("var(--cocoa)")} title="Vincular vendas lançadas à mão a este cliente"><Link2 size={15} /></button>
                     <button onClick={() => openEdit(c)} style={iconBtnStyle("var(--brand)")} title="Editar cliente"><Pencil size={15} /></button>
+                    <button onClick={() => excluir(c)} style={iconBtnStyle("var(--danger)")} title="Excluir cliente"><Trash2 size={15} /></button>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, gap: 10 }}>
                     <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
