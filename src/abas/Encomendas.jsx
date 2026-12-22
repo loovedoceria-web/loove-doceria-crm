@@ -11,7 +11,7 @@ import "jspdf-autotable";
 import { brl, formatDatePt } from "../utils/formatacao";
 import { todayISO } from "../utils/datas";
 import { inputStyle, primaryBtnStyle } from "../componentes/estilos";
-import { EmptyState, Modal, SectionTitleWithBack } from "../componentes/ui";
+import { Acoes, EmptyState, Modal, SectionTitleWithBack } from "../componentes/ui";
 
 export const STATUS_ENCOMENDA = ["Pendente", "Em Produção", "Entregue", "Finalizado"];
 
@@ -218,7 +218,7 @@ export function Encomendas({ orders, onAdd, onUpdate, onRemove, requestDelete, s
             </select>
 
             {filteredOrders.length > 0 && (
-              <button onClick={exportOrdersPDF} style={{ background: "var(--brand)", color: "#ffffff", border: "none", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+              <button onClick={exportOrdersPDF} style={{ background: "var(--surface)", color: "var(--ink)", border: "1px solid var(--line-strong)", whiteSpace: "nowrap", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
                 <FileText size={15} /> Exportar PDF
               </button>
             )}
@@ -237,6 +237,7 @@ export function Encomendas({ orders, onAdd, onUpdate, onRemove, requestDelete, s
             const productName = o.product || o.description || "Produto Geral";
             const obsText = o.product && o.description ? o.description : (o.product ? "" : o.description);
             const isDone = o.status === "Finalizado";
+            const isLate = !isDone && o.status !== "Entregue" && o.delivery_date && o.delivery_date < todayISO();
 
             const badgeStyles = {
               "Pendente": { bg: "var(--gold-soft)", color: "var(--gold)" },
@@ -246,11 +247,12 @@ export function Encomendas({ orders, onAdd, onUpdate, onRemove, requestDelete, s
             }[o.status] || { bg: "var(--line-soft)", color: "var(--muted)" };
 
             return (
-              <div key={o.id} className="card-interactive" style={{ background: "#ffffff", border: isDone ? "1px solid var(--ok-line)" : "1px solid var(--line-soft)", borderRadius: 14, padding: "18px", display: "flex", flexDirection: "column", gap: 12 }}>
+              <div key={o.id} className="card-interactive" style={{ background: "#ffffff", border: isLate ? "1.5px solid var(--danger)" : isDone ? "1px solid var(--ok-line)" : "1px solid var(--line-soft)", borderRadius: 14, padding: "18px", display: "flex", flexDirection: "column", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
                     <div style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>{o.client_name}</div>
-                    <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>Entrega: <span style={{ fontWeight: 600, color: "var(--ink)" }}>{formatDatePt(o.delivery_date)}</span></div>
+                    <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>Entrega: <span style={{ fontWeight: 600, color: isLate ? "var(--danger)" : "var(--ink)" }}>{formatDatePt(o.delivery_date)}</span></div>
+                    {isLate && <span style={{ display: "inline-block", marginTop: 6, fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 6, background: "var(--danger)", color: "#fff" }}>Atrasada</span>}
                   </div>
                   <span style={{ fontSize: 11, fontWeight: 600, padding: "4px 8px", borderRadius: 6, background: badgeStyles.bg, color: badgeStyles.color }}>
                     {o.status}
@@ -277,12 +279,13 @@ export function Encomendas({ orders, onAdd, onUpdate, onRemove, requestDelete, s
                   
                   <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                     <button
+                      className="btn-icone"
                       onClick={() => toggleOrderStatus(o)}
                       style={{
                         border: "none",
                         background: isDone ? "var(--ok-soft)" : "transparent",
                         cursor: "pointer",
-                        padding: 6,
+                        padding: 10,
                         color: "var(--ok)",
                         borderRadius: 8,
                         display: "flex",
@@ -292,12 +295,13 @@ export function Encomendas({ orders, onAdd, onUpdate, onRemove, requestDelete, s
                     >
                       {isDone ? <RotateCcw size={16} /> : <CheckCircle2 size={16} />}
                     </button>
-                    <button onClick={() => startEditOrder(o)} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 6, color: "var(--brand)", display: "flex" }} title="Editar encomenda">
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => requestDelete(`Encomenda de ${o.client_name}`, () => onRemove(o.id), "Excluir Encomenda")} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 6, color: "var(--line-strong)", display: "flex" }} title="Excluir encomenda">
-                      <Trash2 size={16} />
-                    </button>
+                    <Acoes
+                      titulo={`Encomenda de ${o.client_name}`}
+                      acoes={[
+                        { label: "Editar encomenda", icon: Pencil, color: "var(--brand)", onClick: () => startEditOrder(o) },
+                        { label: "Excluir encomenda", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(`Encomenda de ${o.client_name}`, () => onRemove(o.id), "Excluir Encomenda") },
+                      ]}
+                    />
                   </div>
                 </div>
               </div>

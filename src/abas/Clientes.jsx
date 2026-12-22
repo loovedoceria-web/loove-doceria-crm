@@ -18,9 +18,9 @@ import { supabase } from "../supabaseClient";
 import { brl, formatDatePt, formatPhone } from "../utils/formatacao";
 import { addDaysISO, getCycleForDate, todayISO } from "../utils/datas";
 import { personKey, splitPersonProduct } from "../utils/vendas";
-import { iconBtnStyle, inputStyle, primaryBtnStyle } from "../componentes/estilos";
+import { inputStyle, primaryBtnStyle } from "../componentes/estilos";
 import {
-  EmptyState,
+  Acoes, EmptyState,
   FieldLabel,
   Modal,
   Panel,
@@ -159,7 +159,7 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
     if (compras > 0) {
       alert(
         `${c.full_name} tem ${compras} compra(s) ligada(s) ao cadastro, então não dá para excluir sem perder o histórico.\n\n` +
-          "Se o problema é só o número errado, clique no lápis (Editar cliente) e corrija o WhatsApp: as compras continuam com ela."
+          "Se o problema é só o número errado, use Editar cliente e corrija o WhatsApp: as compras continuam com ela."
       );
       return;
     }
@@ -398,8 +398,8 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
       <Panel>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 10, flexWrap: "wrap" }}>
           <div style={{ position: "relative" }}>
-            <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: 11 }} />
-            <input style={{ ...inputStyle, padding: "9px 12px 9px 34px", width: 260 }} placeholder="Buscar nome, telefone ou setor..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
+            <input style={{ ...inputStyle, padding: "9px 12px 9px 34px", width: 300, maxWidth: "100%", boxSizing: "border-box" }} placeholder="Buscar nome, telefone ou setor..." value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 600, color: "var(--ink-2)", cursor: "pointer" }}>
             <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--brand)" }} />
@@ -422,7 +422,7 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
                       {c.full_name.charAt(0).toUpperCase()}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", lineHeight: 1.3, overflowWrap: "anywhere" }}>
                         {c.full_name}
                         {c.source === "qr" && <QrBadge />}
                         {avisosPix.some((a) => a.customer_id === c.id) && (
@@ -436,9 +436,14 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
                         {formatPhone(c.phone)}{c.sector ? ` · ${c.sector}` : ""}{r.ultima ? ` · última compra ${formatDatePt(r.ultima).slice(0, 5)}` : ""}
                       </div>
                     </div>
-                    <button onClick={() => setVinculando(c)} style={iconBtnStyle("var(--cocoa)")} title="Vincular vendas lançadas à mão a este cliente"><Link2 size={15} /></button>
-                    <button onClick={() => openEdit(c)} style={iconBtnStyle("var(--brand)")} title="Editar cliente"><Pencil size={15} /></button>
-                    <button onClick={() => excluir(c)} style={iconBtnStyle("var(--danger)")} title="Excluir cliente"><Trash2 size={15} /></button>
+                    <Acoes
+                      titulo={c.full_name}
+                      acoes={[
+                        { label: "Vincular vendas lançadas à mão", icon: Link2, color: "var(--cocoa)", onClick: () => setVinculando(c) },
+                        { label: "Editar cliente", icon: Pencil, color: "var(--brand)", onClick: () => openEdit(c) },
+                        { label: "Excluir cliente", icon: Trash2, color: "var(--danger)", onClick: () => excluir(c) },
+                      ]}
+                    />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, gap: 10 }}>
                     <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
@@ -449,7 +454,8 @@ export function Clientes({ customers, avisosPix = [], sales, cycleStartDay, onSa
                       href={whatsappLink(c)}
                       target="_blank"
                       rel="noreferrer"
-                      style={{ display: "flex", alignItems: "center", gap: 6, background: "#e7f7ee", color: "#1f8f55", borderRadius: 10, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap" }}
+                      className="toque"
+                      style={{ boxSizing: "border-box", display: "flex", alignItems: "center", gap: 6, background: "#e7f7ee", color: "#17713f", borderRadius: 10, padding: "9px 14px", fontSize: 12.5, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap" }}
                       title="Abrir o WhatsApp com o extrato pronto para enviar"
                     >
                       <MessageCircle size={14} /> Cobrar
@@ -623,7 +629,7 @@ export function VincularVendas({ cliente, sales, onBulkUpdate }) {
       )}
 
       <div style={{ position: "relative" }}>
-        <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: 11 }} />
+        <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
         <input style={{ ...inputStyle, padding: "9px 12px 9px 34px", width: "100%", boxSizing: "border-box" }} placeholder="Buscar nome lançado à mão..." value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
 

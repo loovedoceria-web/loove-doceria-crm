@@ -1,5 +1,5 @@
 export function iconBtnStyle(color) {
-  return { border: "none", background: "transparent", cursor: "pointer", padding: 7, color, display: "flex", borderRadius: 8 };
+  return { border: "none", background: "transparent", cursor: "pointer", padding: 10, color, display: "flex", borderRadius: 8 };
 }
 
 export const inputStyle = {

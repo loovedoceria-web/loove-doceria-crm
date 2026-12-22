@@ -60,7 +60,7 @@ export function Dashboard({ dataFormatada, metrics, sales, orders, products, set
     display: "flex",
     alignItems: "center",
     gap: 6,
-    boxShadow: primary ? "0 8px 18px -8px rgba(201,92,112,0.7)" : "none",
+    boxShadow: primary ? "0 8px 18px -8px rgba(179,70,91,0.7)" : "none",
   });
 
   return (
@@ -87,6 +87,7 @@ export function Dashboard({ dataFormatada, metrics, sales, orders, products, set
       <div className="stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, marginBottom: 20 }}>
         <Card
           highlight
+          largo
           label="A receber (Empresa)"
           value={brl(metrics.aReceberTotal)}
           subValue={`Ciclo atual ${brl(metrics.aReceberCiclo)} · Anteriores ${brl(metrics.aReceberAnteriores)}`}
@@ -128,6 +129,7 @@ export function Dashboard({ dataFormatada, metrics, sales, orders, products, set
           onClick={() => setView("gastos")}
         />
         <Card
+          largo
           label="Mais vendido do mês"
           value={metrics.maisVendidoNome}
           subValue={metrics.maisVendidoQtd}
@@ -138,7 +140,44 @@ export function Dashboard({ dataFormatada, metrics, sales, orders, products, set
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
-        <SalesChart sales={sales} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+          <SalesChart sales={sales} />
+          <Panel
+            title="Próximas encomendas"
+            action={
+              <button onClick={() => setView("encomendas")} style={{ background: "none", border: "none", color: "var(--brand)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                Ver todas →
+              </button>
+            }
+          >
+            {proximasEncomendas.length === 0 ? (
+              <div style={{ fontSize: 13, color: "var(--muted)" }}>Nenhuma encomenda pendente.</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {proximasEncomendas.map((o) => {
+                  const isToday = o.delivery_date === today;
+                  const isLate = o.delivery_date < today;
+                  return (
+                    <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <div style={{ width: 46, textAlign: "center", borderRadius: 10, padding: "5px 0", background: isLate ? "var(--danger-soft)" : isToday ? "var(--brand-soft)" : "var(--line-soft)", color: isLate ? "var(--danger)" : isToday ? "var(--brand)" : "var(--ink-2)", flexShrink: 0 }}>
+                        <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.1 }}>{o.delivery_date.slice(8, 10)}</div>
+                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>
+                          {new Date(o.delivery_date + "T12:00:00").toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}
+                        </div>
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.client_name}{isLate && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: "var(--danger)" }}>Atrasada</span>}</div>
+                        <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {(o.qty || 1) > 1 ? `${o.qty}x ` : ""}{o.product || o.description} · {o.status}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+        </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <CardapioHojeResumo products={products || []} setView={setView} />
@@ -169,42 +208,6 @@ export function Dashboard({ dataFormatada, metrics, sales, orders, products, set
                     <div style={{ fontSize: 14, fontWeight: 700, color: "var(--danger)" }}>{brl(d.total)}</div>
                   </div>
                 ))}
-              </div>
-            )}
-          </Panel>
-
-          <Panel
-            title="Próximas encomendas"
-            action={
-              <button onClick={() => setView("encomendas")} style={{ background: "none", border: "none", color: "var(--brand)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-                Ver todas →
-              </button>
-            }
-          >
-            {proximasEncomendas.length === 0 ? (
-              <div style={{ fontSize: 13, color: "var(--muted)" }}>Nenhuma encomenda pendente.</div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {proximasEncomendas.map((o) => {
-                  const isToday = o.delivery_date === today;
-                  const isLate = o.delivery_date < today;
-                  return (
-                    <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <div style={{ width: 46, textAlign: "center", borderRadius: 10, padding: "5px 0", background: isLate ? "var(--danger-soft)" : isToday ? "var(--brand-soft)" : "var(--line-soft)", color: isLate ? "var(--danger)" : isToday ? "var(--brand)" : "var(--ink-2)", flexShrink: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.1 }}>{o.delivery_date.slice(8, 10)}</div>
-                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>
-                          {new Date(o.delivery_date + "T12:00:00").toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}
-                        </div>
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.client_name}</div>
-                        <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {(o.qty || 1) > 1 ? `${o.qty}x ` : ""}{o.product || o.description} · {o.status}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             )}
           </Panel>
@@ -274,7 +277,7 @@ export function SalesChart({ sales }) {
               <CartesianGrid strokeDasharray="3 3" stroke={HEX.line} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: HEX.muted }} axisLine={{ stroke: HEX.line }} tickLine={false} interval="preserveStartEnd" />
               <YAxis tick={{ fontSize: 11, fill: HEX.muted }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${v}`} />
-              <Tooltip formatter={(v) => brl(v)} cursor={{ fill: "rgba(201,92,112,0.06)" }} contentStyle={{ borderRadius: 12, border: `1px solid ${HEX.brandSoft}`, fontSize: 13 }} />
+              <Tooltip formatter={(v) => brl(v)} cursor={{ fill: "rgba(179,70,91,0.06)" }} contentStyle={{ borderRadius: 12, border: `1px solid ${HEX.brandSoft}`, fontSize: 13 }} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="Empresa" stackId="v" fill={HEX.brand} maxBarSize={34} />
               <Bar dataKey="Balcão" stackId="v" fill={HEX.cocoa} radius={[6, 6, 0, 0]} maxBarSize={34} />

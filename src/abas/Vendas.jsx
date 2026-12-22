@@ -1,13 +1,13 @@
 import { useState, useMemo } from "react";
-import { ShoppingCart, Search } from "lucide-react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import { brl, formatDatePt } from "../utils/formatacao";
-import { todayISO } from "../utils/datas";
+import { addDaysISO, todayISO } from "../utils/datas";
 import { isEmpresaSale } from "../utils/vendas";
 import { inputStyle, primaryBtnStyle } from "../componentes/estilos";
 import {
+  Acoes,
   EmptyState,
   FieldLabel,
-  ListRow,
   Modal,
   MonthPicker,
   Panel,
@@ -89,6 +89,13 @@ export function Vendas({ products, sales, onAdd, onUpdate, onRemove, requestDele
       return true;
     });
   }, [salesNormais, month, filterPayment, search]);
+
+  // Agrupa por dia, do mais recente para o mais antigo
+  const dias = useMemo(() => {
+    const m = new Map();
+    filtered.forEach((s) => (m.has(s.date) ? m.get(s.date).push(s) : m.set(s.date, [s])));
+    return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [filtered]);
 
   const totalMes = filtered.reduce((acc, s) => acc + Number(s.total), 0);
   const qtdItens = filtered.reduce((acc, s) => acc + Number(s.qty || 1), 0);
@@ -177,7 +184,7 @@ export function Vendas({ products, sales, onAdd, onUpdate, onRemove, requestDele
           <MonthPicker value={month} onChange={setMonth} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <div style={{ position: "relative" }}>
-              <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: 11 }} />
+              <Search size={15} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
               <input style={{ ...inputStyle, padding: "9px 12px 9px 34px", width: 190 }} placeholder="Buscar produto..." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <select style={{ ...inputStyle, padding: "9px 12px", cursor: "pointer" }} value={filterPayment} onChange={(e) => setFilterPayment(e.target.value)}>
@@ -186,20 +193,32 @@ export function Vendas({ products, sales, onAdd, onUpdate, onRemove, requestDele
             </select>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
-          {filtered.length === 0 && <div style={{ gridColumn: "span 2" }}><EmptyState text="Nenhuma venda de balcão neste mês." /></div>}
-          {filtered.map((s) => (
-            <ListRow
-              key={s.id}
-              icon={<ShoppingCart size={17} />}
-              title={s.product_name}
-              subtitle={`${formatDatePt(s.date)} · ${s.payment}${s.qty > 1 ? ` · Qtd: ${s.qty}` : ""}`}
-              value={brl(s.total)}
-              valueColor="var(--ok)"
-              onEdit={() => startEdit(s)}
-              onDelete={() => requestDelete(`${s.product_name} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Venda")}
-            />
-          ))}
+        {filtered.length === 0 && <EmptyState text="Nenhuma venda de balcão neste mês." />}
+        <div className="dias-balcao">
+        {dias.map(([dia, itens]) => (
+          <div key={dia}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, paddingBottom: 8, borderBottom: "1px solid var(--line)" }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>{dia === todayISO() ? "Hoje" : dia === addDaysISO(todayISO(), -1) ? "Ontem" : formatDatePt(dia)}</span>
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>{itens.length} {itens.length === 1 ? "venda" : "vendas"} · <b style={{ color: "var(--ok)" }}>{brl(itens.reduce((acc, s) => acc + Number(s.total), 0))}</b></span>
+            </div>
+            {itens.map((s) => (
+              <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0", borderBottom: "1px solid var(--line-soft)" }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)", lineHeight: 1.3, overflowWrap: "anywhere" }}>{s.qty > 1 ? `${s.qty}x ` : ""}{s.product_name}</div>
+                  <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{s.payment}</div>
+                </div>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap" }}>{brl(s.total)}</span>
+                <Acoes
+                  titulo={`${s.product_name} (${brl(s.total)})`}
+                  acoes={[
+                    { label: "Editar venda", icon: Pencil, color: "var(--brand)", onClick: () => startEdit(s) },
+                    { label: "Excluir venda", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(`${s.product_name} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Venda") },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
+        ))}
         </div>
       </Panel>
     </div>

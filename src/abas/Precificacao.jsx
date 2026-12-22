@@ -4,7 +4,7 @@ import jsPDF from "jspdf";
 import "jspdf-autotable";
 import { brl } from "../utils/formatacao";
 import { inputStyle } from "../componentes/estilos";
-import { EmptyState, SectionTitleWithBack, ToggleButton } from "../componentes/ui";
+import { Acoes, EmptyState, SectionTitleWithBack, ToggleButton } from "../componentes/ui";
 
 
 // ─── MÓDULO: PRECIFICAÇÃO ──────────────────────────────────────────────────────
@@ -290,12 +290,13 @@ export function Precificacao({
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
-                    <button onClick={() => startEditIngredient(i)} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--brand)", padding: 6 }} title="Editar ingrediente">
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => requestDelete(i.name, () => onRemoveIng(i.id), "Excluir Ingrediente")} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--line-strong)", padding: 6 }} title="Excluir ingrediente">
-                      <Trash2 size={16} />
-                    </button>
+                    <Acoes
+                      titulo={i.name}
+                      acoes={[
+                        { label: "Editar ingrediente", icon: Pencil, color: "var(--brand)", onClick: () => startEditIngredient(i) },
+                        { label: "Excluir ingrediente", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(i.name, () => onRemoveIng(i.id), "Excluir Ingrediente") },
+                      ]}
+                    />
                   </div>
                 </div>
               );
@@ -411,12 +412,13 @@ export function Precificacao({
                         <button onClick={() => exportRecipePDF(rec)} style={{ border: "none", background: "var(--brand-soft)", color: "var(--brand)", borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }} title="Exportar em PDF">
                           <FileText size={15} /> PDF
                         </button>
-                        <button onClick={() => startEditRecipe(rec)} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--brand)", padding: 6 }} title="Editar receita">
-                          <Pencil size={18} />
-                        </button>
-                        <button onClick={() => requestDelete(rec.product_name, () => onRemoveRec(rec.id), "Excluir Ficha Técnica")} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--line-strong)", padding: 6 }} title="Excluir receita">
-                          <Trash2 size={18} />
-                        </button>
+                        <Acoes
+                          titulo={rec.product_name}
+                          acoes={[
+                            { label: "Editar receita", icon: Pencil, color: "var(--brand)", onClick: () => startEditRecipe(rec) },
+                            { label: "Excluir receita", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(rec.product_name, () => onRemoveRec(rec.id), "Excluir Ficha Técnica") },
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>

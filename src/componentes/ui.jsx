@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Plus,
+  MoreHorizontal,
   Trash2,
   CheckCircle2,
   ChevronLeft,
@@ -118,7 +121,7 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 580 }) {
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "var(--ink)" }}>{title}</h3>
-          <button onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--muted-2)", cursor: "pointer", padding: 4 }}>
+          <button onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--muted-2)", cursor: "pointer", padding: 12, margin: -8 }} aria-label="Fechar">
             <X size={20} />
           </button>
         </div>
@@ -128,14 +131,62 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 580 }) {
   );
 }
 
-export function Card({ label, value, subValue, tooltip, icon, iconBg, valueColor, comparison, onClick, highlight }) {
+// Ações de um item (editar, excluir...). No computador são ícones; no celular viram um
+// botão "⋯" que abre as opções embaixo da tela, com nome e espaço para o dedo.
+// acoes: [{ label, icon: Componente, color, onClick }]
+export function Acoes({ titulo, acoes }) {
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    if (!aberto) return;
+    const fechar = (e) => e.key === "Escape" && setAberto(false);
+    window.addEventListener("keydown", fechar);
+    return () => window.removeEventListener("keydown", fechar);
+  }, [aberto]);
+  const lista = acoes.filter(Boolean);
+  if (!lista.length) return null;
+  return (
+    <div style={{ flexShrink: 0 }}>
+      <div className="acoes-icones">
+        {lista.map(({ label, icon: Icon, color, onClick }) => (
+          <button key={label} onClick={onClick} style={iconBtnStyle(color || "var(--muted)")} title={label} aria-label={label}>
+            <Icon size={16} />
+          </button>
+        ))}
+      </div>
+      <div className="acoes-menu">
+        <button className="btn-icone" onClick={() => setAberto(true)} style={iconBtnStyle("var(--ink-2)")} aria-label={`Opções de ${titulo}`} aria-haspopup="dialog">
+          <MoreHorizontal size={20} />
+        </button>
+      </div>
+      {aberto &&
+        createPortal(
+          <div className="acoes-folha-fundo" onClick={() => setAberto(false)}>
+            <div className="acoes-folha" role="dialog" aria-modal="true" aria-label={`Opções de ${titulo}`} onClick={(e) => e.stopPropagation()}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", padding: "0 12px 10px" }}>{titulo}</div>
+              {lista.map(({ label, icon: Icon, color, onClick }) => (
+                <button key={label} style={{ color: color || "var(--ink)" }} onClick={() => { setAberto(false); onClick(); }}>
+                  <Icon size={20} /> {label}
+                </button>
+              ))}
+              <button style={{ justifyContent: "center", color: "var(--ink-2)", background: "var(--line-soft)", marginTop: 8 }} onClick={() => setAberto(false)}>
+                Cancelar
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+export function Card({ largo, label, value, subValue, tooltip, icon, iconBg, valueColor, comparison, onClick, highlight }) {
   return (
     <div
-      className="card-interactive"
+      className={`card-interactive ${largo ? "card-largo" : ""}`}
       title={tooltip || ""}
       onClick={onClick}
       style={{
-        background: highlight ? "linear-gradient(135deg, var(--brand) 0%, #d97b8c 100%)" : "var(--surface)",
+        background: highlight ? "linear-gradient(135deg, var(--brand-hover) 0%, var(--brand) 100%)" : "var(--surface)",
         border: highlight ? "none" : "1px solid var(--line-soft)",
         borderRadius: 20,
         padding: "20px 22px",
@@ -154,7 +205,7 @@ export function Card({ label, value, subValue, tooltip, icon, iconBg, valueColor
           <span style={{ fontSize: 11.5, fontWeight: 700, color: highlight ? "rgba(255,255,255,0.85)" : "var(--muted)", textTransform: "uppercase", letterSpacing: "0.6px" }}>{label}</span>
           <div style={{ width: 36, height: 36, borderRadius: 12, background: highlight ? "rgba(255,255,255,0.2)" : iconBg || "var(--line-soft)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
         </div>
-        <div style={{ fontFamily: "var(--font-display)", fontSize: 27, fontWeight: 700, color: highlight ? "#fff" : valueColor || "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", letterSpacing: "-0.5px" }}>
+        <div className="card-valor" style={{ fontFamily: "var(--font-display)", fontSize: 27, fontWeight: 700, color: highlight ? "#fff" : valueColor || "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", letterSpacing: "-0.5px" }}>
           {value}
         </div>
         {subValue && (
@@ -249,9 +300,9 @@ export function MonthPicker({ value, onChange }) {
   const btn = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, width: 34, height: 36, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "var(--ink-2)" };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <button style={btn} onClick={() => onChange(addMonthsKey(value, -1))} aria-label="Mês anterior"><ChevronLeft size={16} /></button>
+      <button className="btn-icone" style={btn} onClick={() => onChange(addMonthsKey(value, -1))} aria-label="Mês anterior"><ChevronLeft size={16} /></button>
       <div style={{ minWidth: 150, textAlign: "center", fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>{formatMonthKey(value)}</div>
-      <button style={btn} onClick={() => onChange(addMonthsKey(value, 1))} aria-label="Próximo mês"><ChevronRight size={16} /></button>
+      <button className="btn-icone" style={btn} onClick={() => onChange(addMonthsKey(value, 1))} aria-label="Próximo mês"><ChevronRight size={16} /></button>
     </div>
   );
 }
@@ -273,24 +324,19 @@ export function ListRow({ title, subtitle, value, valueColor, onEdit, onDelete, 
           <div style={{ width: 38, height: 38, borderRadius: 12, background: "var(--brand-soft)", color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
         )}
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)", lineHeight: 1.3, overflowWrap: "anywhere" }}>{title}</div>
           <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 3 }}>{subtitle}</div>
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: valueColor || "var(--ink)" }}>{value}</span>
-        <div style={{ display: "flex", gap: 2 }}>
-          {onEdit && (
-            <button onClick={onEdit} style={iconBtnStyle("var(--brand)")} title="Editar">
-              <Pencil size={15} />
-            </button>
-          )}
-          {onDelete && (
-            <button onClick={onDelete} style={iconBtnStyle("var(--muted-2)")} title="Excluir">
-              <Trash2 size={15} />
-            </button>
-          )}
-        </div>
+        <Acoes
+          titulo={title}
+          acoes={[
+            onEdit && { label: "Editar", icon: Pencil, color: "var(--brand)", onClick: onEdit },
+            onDelete && { label: "Excluir", icon: Trash2, color: "var(--danger)", onClick: onDelete },
+          ]}
+        />
       </div>
     </div>
   );

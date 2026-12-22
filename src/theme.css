@@ -7,16 +7,16 @@
 
 :root {
   /* Marca */
-  --brand: #c95c70;
-  --brand-hover: #b44b60;
+  --brand: #b3465b;
+  --brand-hover: #9d3a4e;
   --brand-soft: #fbecee;
   --brand-line: #f3d2d8;
 
   /* Texto */
   --ink: #3b2a2e;
   --ink-2: #5e4a4f;
-  --muted: #8c777b;
-  --muted-2: #b7a3a7;
+  --muted: #786367;
+  --muted-2: #806b70;
 
   /* Superfícies e linhas */
   --bg: #fcf7f5;
@@ -26,14 +26,14 @@
   --line-strong: #dcc7cb;
 
   /* Estados */
-  --ok: #2e9a74;
+  --ok: #1f7a5a;
   --ok-soft: #e7f5ef;
   --ok-line: #b9e3d2;
-  --danger: #c8553d;
+  --danger: #b0432d;
   --danger-soft: #fcebe5;
   --cocoa: #8a5a3b;
   --cocoa-soft: #f6ede5;
-  --gold: #c08a2e;
+  --gold: #8a5f12;
   --gold-soft: #fbf2df;
 
   --shadow-sm: 0 1px 2px rgba(91, 52, 60, 0.05);
@@ -78,6 +78,34 @@ input:focus, select:focus, textarea:focus {
     radial-gradient(1200px 400px at 85% -120px, rgba(201, 92, 112, 0.08), transparent 60%),
     var(--bg) !important;
 }
+
+/* Ações de cada item: ícones no computador, menu "⋯" no celular */
+.acoes-icones { display: flex; align-items: center; gap: 2px; }
+.acoes-menu { display: none; }
+.app-main svg.lucide { flex-shrink: 0; }
+
+/* Vendas Balcão: dias em duas colunas no computador, uma no celular */
+.dias-balcao { columns: 2; column-gap: 32px; }
+.dias-balcao > div { break-inside: avoid; padding-bottom: 18px; }
+.acoes-folha-fundo {
+  position: fixed; inset: 0; z-index: 9000;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(58, 36, 40, 0.42);
+  animation: fadeIn 0.18s ease;
+}
+.acoes-folha {
+  width: 100%; max-width: 480px; box-sizing: border-box;
+  background: var(--surface); border-radius: 20px 20px 0 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+  animation: slideIn 0.22s ease;
+}
+.acoes-folha button {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px;
+  padding: 0 12px; border: none; border-radius: 12px; background: transparent;
+  font-size: 16px; font-weight: 600; text-align: left; cursor: pointer;
+}
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 
 /* Cabeçalho mobile (escondido no computador) */
 .mobile-topbar { display: none; }
@@ -155,9 +183,19 @@ input:focus, select:focus, textarea:focus {
   .app-main .grid-2-mobile { grid-template-columns: repeat(2, 1fr) !important; }
   .app-main [style*="span 2"] { grid-column: auto !important; }
 
-  .stats-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
-  .app-main .cardapio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .stats-grid > div { min-height: 0 !important; padding: 16px 18px !important; }
+  .app-main .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .app-main .stats-grid > .card-largo { grid-column: span 2 !important; }
+  .stats-grid .card-valor { font-size: 21px !important; }
+  .app-main .cardapio-grid { grid-template-columns: minmax(0, 1fr) !important; }
+
+  /* Toque confortável: 44px, e letra 16px nos campos para o iPhone não dar zoom sozinho */
+  .app-main button, .app-main .toque { min-height: 44px; }
+  .app-main .btn-icone { min-width: 44px; justify-content: center; align-items: center; }
+  .app-main input:not([type="checkbox"]), .app-main select, .app-main textarea { font-size: 16px !important; min-height: 44px; box-sizing: border-box; }
+  .dias-balcao { columns: 1; }
+  .acoes-icones { display: none; }
+  .acoes-menu { display: flex; }
+  .stats-grid > div { min-height: 0 !important; padding: 14px !important; }
   .filter-row { width: 100%; }
   .filter-row > * { flex: 1 1 100%; min-width: 0 !important; }
   .filter-row input, .filter-row select { width: 100% !important; min-width: 0 !important; box-sizing: border-box; }

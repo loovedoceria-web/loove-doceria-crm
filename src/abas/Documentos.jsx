@@ -130,7 +130,7 @@ export function Documentos({ documents, expenses, onAdd, onRemove, requestDelete
 
       <div style={{ background: "#ffffff", border: "1px solid var(--line-soft)", borderRadius: 20, padding: 22, boxShadow: "var(--shadow-sm)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+          <div className="filter-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
             <select
               style={{ ...inputStyle, width: 200, background: "#ffffff", fontWeight: 600, cursor: "pointer" }}
               value={selectedMonth}
@@ -196,7 +196,8 @@ export function Documentos({ documents, expenses, onAdd, onRemove, requestDelete
                       href={doc.file_data}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ background: "var(--brand-soft)", color: "var(--brand)", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, textDecoration: "none", display: "flex", alignItems: "center", gap: 4 }}
+                      className="toque"
+                      style={{ boxSizing: "border-box", background: "var(--brand-soft)", color: "var(--brand)", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, textDecoration: "none", display: "flex", alignItems: "center", gap: 4 }}
                       title="Visualizar arquivo"
                     >
                       <Eye size={14} /> Ver
@@ -204,7 +205,8 @@ export function Documentos({ documents, expenses, onAdd, onRemove, requestDelete
                     <a
                       href={doc.file_data}
                       download={doc.name}
-                      style={{ background: "var(--brand)", color: "#ffffff", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, textDecoration: "none", display: "flex", alignItems: "center", gap: 4 }}
+                      className="toque"
+                      style={{ boxSizing: "border-box", background: "var(--brand)", color: "#ffffff", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, textDecoration: "none", display: "flex", alignItems: "center", gap: 4 }}
                       title="Baixar arquivo"
                     >
                       <Download size={14} /> Baixar
@@ -212,7 +214,8 @@ export function Documentos({ documents, expenses, onAdd, onRemove, requestDelete
                   </div>
                   <button
                     onClick={() => requestDelete(doc.name, () => onRemove(doc.id), "Excluir Documento")}
-                    style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--line-strong)", padding: 4, display: "flex" }}
+                    className="btn-icone" aria-label="Excluir documento"
+                    style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--danger)", padding: 10, display: "flex" }}
                     title="Excluir documento"
                   >
                     <Trash2 size={16} />

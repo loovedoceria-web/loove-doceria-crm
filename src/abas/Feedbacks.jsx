@@ -205,10 +205,10 @@ export function Feedbacks({ addToast, requestDelete, onUnreadChange }) {
                 )}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, flexShrink: 0 }}>
-                <button onClick={() => marcarLida(i, !i.read)} style={iconBtnStyle("var(--brand)")} title={i.read ? "Marcar como não lida" : "Marcar como lida"}>
+                <button onClick={() => marcarLida(i, !i.read)} className="btn-icone" style={iconBtnStyle("var(--brand)")} title={i.read ? "Marcar como não lida" : "Marcar como lida"}>
                   {i.read ? <MailClosed size={16} /> : <MailOpen size={16} />}
                 </button>
-                <button onClick={() => excluir(i)} style={iconBtnStyle("var(--muted-2)")} title="Excluir">
+                <button onClick={() => excluir(i)} className="btn-icone" style={iconBtnStyle("var(--muted-2)")} title="Excluir">
                   <Trash2 size={16} />
                 </button>
               </div>

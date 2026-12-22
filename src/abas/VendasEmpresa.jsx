@@ -19,7 +19,7 @@ import { getCycleBounds, getCycleForDate, todayISO } from "../utils/datas";
 import { personKey } from "../utils/vendas";
 import { HEX } from "../utils/cores";
 import { inputStyle } from "../componentes/estilos";
-import { EmptyState, Modal, PixBadge, QrBadge } from "../componentes/ui";
+import { Acoes, EmptyState, Modal, PixBadge, QrBadge } from "../componentes/ui";
 
 
 // ─── MÓDULO: VENDAS EMPRESA (COM CICLO MENSAL CUSTOMIZÁVEL) ────────────────────
@@ -822,7 +822,7 @@ export function VendasEmpresa({
               </select>
 
               <div style={{ position: "relative" }}>
-                <Search size={16} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: 14 }} />
+                <Search size={16} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
                 <input
                   style={{ ...inputStyle, paddingLeft: 36, width: 220, boxSizing: "border-box" }}
                   placeholder="Buscar funcionário..."
@@ -834,7 +834,7 @@ export function VendasEmpresa({
 
             <div className="filter-row" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
               <div style={{ background: "var(--brand-soft)", color: "var(--brand)", padding: "10px 18px", borderRadius: 10, fontSize: 14, fontWeight: 600, border: "1px solid var(--line)" }}>
-                Total Pendente: {brl(totalPendenteMes)} <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.8 }}>(Geral: {brl(totalGeralMes)})</span>
+                Falta receber: {brl(totalPendenteMes)} <span style={{ fontSize: 12, fontWeight: 500 }}>de {brl(totalGeralMes)}</span>
               </div>
               
               {resumoMes.length > 0 && (
@@ -842,9 +842,9 @@ export function VendasEmpresa({
                   <button
                     onClick={() => setExportMenuOpen(!exportMenuOpen)}
                     style={{
-                      background: "var(--brand)",
-                      color: "#ffffff",
-                      border: "none",
+                      background: "var(--surface)",
+                      color: "var(--ink)",
+                      border: "1px solid var(--line-strong)",
                       borderRadius: 10,
                       padding: "10px 18px",
                       fontSize: 13,
@@ -988,7 +988,7 @@ export function VendasEmpresa({
             )}
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 14 }}>
-              {resumoMes.map((item, index) => {
+              {[...resumoMes].sort((a, b) => b.pendingSum - a.pendingSum || b.sum - a.sum).map((item) => {
                 const isExpanded = !!expandedCards[item.name];
 
                 const badgeStyles = {
@@ -998,10 +998,10 @@ export function VendasEmpresa({
                 }[item.statusLabel];
 
                 return (
-                  <div key={index} className="card-interactive" style={{ background: "#ffffff", border: "1px solid var(--line-soft)", borderRadius: 14, padding: "18px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-                      <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <div key={item.items[0].customer_id || item.name} className="card-interactive" style={{ background: "#ffffff", border: "1px solid var(--line-soft)", borderRadius: 14, padding: "18px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "4px 8px", marginBottom: 4, flexWrap: "wrap" }}>
                           <div style={{ fontWeight: 700, color: "var(--ink)", fontSize: 16 }}>{item.name}{item.viaQr && <QrBadge />}</div>
                           <span style={{
                             fontSize: 11,
@@ -1019,11 +1019,14 @@ export function VendasEmpresa({
                           </span>
                         </div>
                         <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 500 }}>
-                          Pago: <span style={{ color: "var(--ok)", fontWeight: 600 }}>{brl(item.paidSum)}</span> | Pendente: <span style={{ color: item.pendingSum > 0 ? "var(--danger)" : "var(--muted)", fontWeight: 600 }}>{brl(item.pendingSum)}</span>
+                          Comprou {brl(item.sum)}{item.paidSum > 0 && item.pendingSum > 0 && <> · já pagou <span style={{ color: "var(--ok)", fontWeight: 600 }}>{brl(item.paidSum)}</span></>}
                         </div>
                       </div>
-                      <div style={{ fontWeight: 800, color: "var(--brand)", fontSize: 18, textAlign: "right" }}>
-                        {brl(item.sum)}
+                      <div style={{ textAlign: "right", flexShrink: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>{item.pendingSum > 0 ? "Falta pagar" : "Tudo pago"}</div>
+                        <div style={{ fontWeight: 800, color: item.pendingSum > 0 ? "var(--danger)" : "var(--ok)", fontSize: 20, whiteSpace: "nowrap" }}>
+                          {brl(item.pendingSum > 0 ? item.pendingSum : item.paidSum)}
+                        </div>
                       </div>
                     </div>
 
@@ -1048,9 +1051,9 @@ export function VendasEmpresa({
                         <button
                           onClick={() => gerarPDFIndividual(item)}
                           style={{
-                            background: "var(--brand-soft)",
-                            color: "var(--brand)",
-                            border: "1px solid var(--line)",
+                            background: "var(--surface)",
+                            color: "var(--ink-2)",
+                            border: "1px solid var(--line-strong)",
                             borderRadius: 8,
                             padding: "6px 12px",
                             fontSize: 12,
@@ -1097,6 +1100,7 @@ export function VendasEmpresa({
                             <div key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, color: "var(--ink-2)", background: isItemPaid ? "var(--bg)" : "transparent", padding: "4px 6px", borderRadius: 8 }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
                                 <button
+                                  className="btn-icone"
                                   onClick={() => toggleIndividualItemStatus(s)}
                                   disabled={isMonthClosed}
                                   style={{
@@ -1112,27 +1116,20 @@ export function VendasEmpresa({
                                 >
                                   {isItemPaid ? <CheckCircle2 size={16} /> : <Clock size={16} />}
                                 </button>
-                                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                <span style={{ lineHeight: 1.4, overflowWrap: "anywhere" }}>
                                   {formatDatePt(s.date)} — <span style={{ color: "var(--ink)", fontWeight: 500 }}>{productLabel}</span> — <b style={{ color: isItemPaid ? "var(--ok)" : "var(--ink)" }}>{brl(s.total)}</b>{s.source === "qr" && <QrBadge />}{s.pay_choice === "pix" && <PixBadge paid={s.status === "Pago"} auto={s.paid_via === "mercado_pago"} />}
                                 </span>
                               </div>
 
                               {!isMonthClosed ? (
                                 <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
-                                  <button
-                                    onClick={() => startEditSale(s)}
-                                    style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--brand)", padding: 4, display: "flex", alignItems: "center" }}
-                                    title="Editar lançamento"
-                                  >
-                                    <Pencil size={14} />
-                                  </button>
-                                  <button
-                                    onClick={() => requestDelete(`${productLabel} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Lançamento")}
-                                    style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--line-strong)", padding: 4, display: "flex", alignItems: "center" }}
-                                    title="Excluir lançamento"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
+                                  <Acoes
+                                    titulo={productLabel}
+                                    acoes={[
+                                      { label: "Editar lançamento", icon: Pencil, color: "var(--brand)", onClick: () => startEditSale(s) },
+                                      { label: "Excluir lançamento", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(`${productLabel} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Lançamento") },
+                                    ]}
+                                  />
                                 </div>
                               ) : (
                                 <span style={{ fontSize: 11, color: "var(--muted-2)" }}>Bloqueado</span>
@@ -1163,7 +1160,7 @@ export function VendasEmpresa({
               </div>
 
               <div style={{ position: "relative" }}>
-                <Search size={16} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: 14 }} />
+                <Search size={16} color="var(--muted-2)" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
                 <input
                   style={{ ...inputStyle, paddingLeft: 36, width: 220, boxSizing: "border-box" }}
                   placeholder="Buscar funcionário..."
@@ -1218,32 +1215,27 @@ export function VendasEmpresa({
 
                       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                         <button
+                          className="btn-icone"
                           onClick={() => toggleIndividualItemStatus(s)}
                           style={{
                             border: "none",
                             background: "transparent",
                             cursor: "pointer",
-                            padding: 6,
+                            padding: 10,
+                            display: "flex",
                             color: isPaid ? "var(--ok)" : "var(--muted-2)",
                           }}
                           title={isPaid ? "Marcar como Pendente" : "Marcar como Pago"}
                         >
                           {isPaid ? <CheckCircle2 size={16} /> : <Clock size={16} />}
                         </button>
-                        <button
-                          onClick={() => startEditSale(s)}
-                          style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--brand)", padding: 6 }}
-                          title="Editar lançamento"
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          onClick={() => requestDelete(`Lançamento de ${person} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Lançamento")}
-                          style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--line-strong)", padding: 6 }}
-                          title="Excluir lançamento"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        <Acoes
+                          titulo={`${person}: ${product}`}
+                          acoes={[
+                            { label: "Editar lançamento", icon: Pencil, color: "var(--brand)", onClick: () => startEditSale(s) },
+                            { label: "Excluir lançamento", icon: Trash2, color: "var(--danger)", onClick: () => requestDelete(`Lançamento de ${person} (${brl(s.total)})`, () => onRemove(s.id), "Excluir Lançamento") },
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>
